@@ -371,6 +371,24 @@ juce::AudioProcessorValueTreeState::ParameterLayout IllnessAudioProcessor::creat
     addFloat("filter_decay", "FILTER DECAY", { 0.001f, 5.0f }, 0.5f);
     addFloat("filter_sustain", "FILTER SUSTAIN", { 0.0f, 1.0f }, 0.0f);
     addFloat("filter_release", "FILTER RELEASE", { 0.001f, 10.0f }, 0.4f);
+    // NERVOUS SYSTEM — two independently clocked modulation generators.
+    const StringArray lfoWaveforms { "Sine", "Triangle", "Saw", "Square", "Sample & Hold" };
+    const StringArray lfoSyncModes { "Free", "1/1", "1/2", "1/4", "1/8", "1/16" };
+    for (int lfo = 1; lfo <= 2; ++lfo)
+    {
+        const auto suffix = String(lfo);
+        addFloat("lfo" + suffix + "_rate", "TREMORS " + suffix, { 0.01f, 20.0f, 0.0f, 0.35f }, lfo == 1 ? 0.5f : 2.0f);
+        addFloat("lfo" + suffix + "_amount", "AGONY " + suffix, { 0.0f, 1.0f }, 0.0f);
+        addFloat("lfo" + suffix + "_randomness", "SEIZURE " + suffix, { 0.0f, 1.0f }, 0.0f);
+        p.push_back(std::make_unique<AudioParameterChoice>(ParameterID { "lfo" + suffix + "_waveform", 1 },
+            "CONVULSION " + suffix, lfoWaveforms, 0));
+        addFloat("lfo" + suffix + "_shape", "SPASM " + suffix, { 0.0f, 1.0f }, 0.0f);
+        addFloat("lfo" + suffix + "_delay", "RELAPSE " + suffix, { 0.0f, 10.0f }, 0.0f);
+        p.push_back(std::make_unique<AudioParameterChoice>(ParameterID { "lfo" + suffix + "_sync", 1 },
+            "CONTAGION " + suffix, lfoSyncModes, 0));
+        addFloat("lfo" + suffix + "_phase", "DISORDER " + suffix, { 0.0f, 360.0f }, 0.0f);
+    }
+
     addFloat("master_output", "DEVOUR", { 0.0f, 1.0f }, 0.8f);
     return { p.begin(), p.end() };
 }
@@ -400,6 +418,14 @@ void IllnessAudioProcessor::prepareToPlay(double sampleRate, int)
     heldMidiNotes = {};
     activeMidiNoteCount = 0;
     filterFmPhase = 0.0f;
+    for (int lfo = 0; lfo < 2; ++lfo)
+    {
+        const auto suffix = juce::String(lfo + 1);
+        lfoPhase[(size_t) lfo] = juce::jlimit(0.0f, 360.0f,
+            parameters.getRawParameterValue("lfo" + suffix + "_phase")->load()) / 360.0f;
+        lfoDelayElapsed[(size_t) lfo] = 0.0f;
+        lfoRandomValue[(size_t) lfo] = lfoRandom.nextFloat() * 2.0f - 1.0f;
+    }
     // Initialize from the current APVTS state, including restored project values.
     filterCutoffSmoother.setCurrentAndTargetValue(
         parameters.getRawParameterValue("filter_cutoff")->load());
@@ -476,6 +502,18 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
     bool hasNextMidiEvent = midiIterator.getNextEvent(nextMidiMessage, nextMidiSample);
 
     float lastAppliedResonance = -1.0f;
+    float hostBpm = 120.0f;
+    if (auto* playHead = getPlayHead())
+    {
+        const auto position = playHead->getPosition();
+        if (position.hasValue())
+        {
+            const auto bpm = position->getBpm();
+            if (bpm.hasValue() && *bpm > 0.0)
+                hostBpm = (float) *bpm;
+        }
+    }
+
     for (int sample = 0; sample < buffer.getNumSamples(); ++sample)
     {
         // Apply every MIDI note transition at its exact sample offset.
@@ -520,16 +558,61 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
         const auto fmRate = filterFmRateSmoother.getNextValue();
         const auto modeBlend = filterModeBlendSmoother.getNextValue();
         const auto aggression = filterAggressionSmoother.getNextValue();
+
+        float lfoValues[2] { 0.0f, 0.0f };
+        for (int lfo = 0; lfo < 2; ++lfo)
+        {
+            const auto suffix = juce::String(lfo + 1);
+            const auto rate = parameters.getRawParameterValue("lfo" + suffix + "_rate")->load();
+            const auto amount = parameters.getRawParameterValue("lfo" + suffix + "_amount")->load();
+            const auto randomness = parameters.getRawParameterValue("lfo" + suffix + "_randomness")->load();
+            const auto waveform = (int) parameters.getRawParameterValue("lfo" + suffix + "_waveform")->load();
+            const auto shape = parameters.getRawParameterValue("lfo" + suffix + "_shape")->load();
+            const auto delay = parameters.getRawParameterValue("lfo" + suffix + "_delay")->load();
+            const auto sync = (int) parameters.getRawParameterValue("lfo" + suffix + "_sync")->load();
+
+            // Sync divisions use the host tempo; free mode uses the independent Hz control.
+            constexpr float syncMultipliers[] { 0.0f, 0.25f, 0.5f, 1.0f, 2.0f, 4.0f };
+            const auto cyclesPerSecond = sync == 0 ? rate
+                : (hostBpm / 60.0f) * syncMultipliers[juce::jlimit(0, 5, sync)];
+            const auto phase = lfoPhase[(size_t) lfo];
+            float wave = 0.0f;
+            switch (waveform)
+            {
+                case 0: wave = std::sin(twoPi * phase); break;
+                case 1: wave = 1.0f - 4.0f * std::abs(phase - 0.5f); break;
+                case 2: wave = 2.0f * phase - 1.0f; break;
+                case 3: wave = phase < 0.5f ? 1.0f : -1.0f; break;
+                case 4: wave = lfoRandomValue[(size_t) lfo]; break;
+                default: wave = std::sin(twoPi * phase); break;
+            }
+            const auto shaped = std::tanh(wave * (1.0f + shape * 8.0f))
+                              / std::tanh(1.0f + shape * 8.0f);
+            const auto modulated = shaped * (1.0f - randomness) + lfoRandomValue[(size_t) lfo] * randomness;
+            const auto delayGain = delay <= 0.0f ? 1.0f
+                : juce::jlimit(0.0f, 1.0f, lfoDelayElapsed[(size_t) lfo] / delay);
+            lfoValues[lfo] = modulated * amount * delayGain;
+
+            lfoPhase[(size_t) lfo] += cyclesPerSecond / (float) currentSampleRate;
+            if (lfoPhase[(size_t) lfo] >= 1.0f)
+            {
+                lfoPhase[(size_t) lfo] -= std::floor(lfoPhase[(size_t) lfo]);
+                lfoRandomValue[(size_t) lfo] = lfoRandom.nextFloat() * 2.0f - 1.0f;
+            }
+            lfoDelayElapsed[(size_t) lfo] += 1.0f / (float) currentSampleRate;
+        }
+
         const auto envValue = filterEnvelope.getNextSample();
         filterFmPhase += juce::MathConstants<float>::twoPi * fmRate / (float) currentSampleRate;
         if (filterFmPhase >= juce::MathConstants<float>::twoPi)
             filterFmPhase -= juce::MathConstants<float>::twoPi;
         const auto fmOctaves = std::sin(filterFmPhase) * fmAmount * 2.0f;
         const auto envOctaves = envValue * envDepth * 4.0f;
+        // LFO 1 sweeps cutoff in octaves; LFO 2 independently modulates resonance.
         const auto modulatedCutoff = juce::jlimit(20.0f, (float) currentSampleRate * 0.45f,
-            cutoff * std::pow(2.0f, fmOctaves + envOctaves));
+            cutoff * std::pow(2.0f, fmOctaves + envOctaves + lfoValues[0] * 4.0f));
         const auto drivenResonance = juce::jlimit(0.1f, 0.999f,
-            resonance + aggression * (1.0f - resonance) * 0.98f);
+            resonance + aggression * (1.0f - resonance) * 0.98f + lfoValues[1] * 0.45f);
         for (auto& activeFilter : filters)
             activeFilter.setCutoffFrequency(modulatedCutoff);
 
