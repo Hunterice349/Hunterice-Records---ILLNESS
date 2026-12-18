@@ -1156,6 +1156,31 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
     }
 }
 
+double IllnessAudioProcessor::getTailLengthSeconds() const
+{
+    if (parameters.getRawParameterValue("final_fx_wet")->load(std::memory_order_relaxed) <= 0.0001f)
+        return 0.0;
+
+    double tailSeconds = 0.0;
+    if (parameters.getRawParameterValue("reverb_wet")->load(std::memory_order_relaxed) > 0.0001f)
+        tailSeconds = 8.0;
+
+    if (parameters.getRawParameterValue("delay_wet")->load(std::memory_order_relaxed) > 0.0001f)
+    {
+        const auto delaySeconds = parameters.getRawParameterValue("delay_time")->load(std::memory_order_relaxed) * 0.001;
+        const auto feedback = juce::jlimit(0.0, 0.95,
+            (double) parameters.getRawParameterValue("delay_feedback")->load(std::memory_order_relaxed));
+        const auto repeatsToMinus60dB = feedback > 0.001
+            ? std::log(0.001) / std::log(feedback) : 1.0;
+        tailSeconds = juce::jmax(tailSeconds, delaySeconds * juce::jmax(1.0, repeatsToMinus60dB));
+    }
+
+    if (parameters.getRawParameterValue("chorus_wet")->load(std::memory_order_relaxed) > 0.0001f)
+        tailSeconds = juce::jmax(tailSeconds, 0.25);
+
+    return juce::jmin(300.0, tailSeconds);
+}
+
 juce::AudioProcessorEditor* IllnessAudioProcessor::createEditor()
 {
     return new IllnessAudioProcessorEditor(*this);
