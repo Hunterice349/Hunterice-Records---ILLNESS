@@ -20,6 +20,8 @@ jobs:
 
       - name: Visual Dashboard Regression Audit
         run: python tests/check_ui_visuals.py
+      - name: Psychosis Engine Regression Audit
+        run: python tests/check_psychosis_engine.py
 
       - name: Configure
         run: cmake -S . -B build -A x64
