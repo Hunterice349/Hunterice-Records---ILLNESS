@@ -18,6 +18,9 @@ jobs:
       - name: Modulation Matrix Regression Audit
         run: python tests/check_modulation_matrix.py
 
+      - name: Visual Dashboard Regression Audit
+        run: python tests/check_ui_visuals.py
+
       - name: Configure
         run: cmake -S . -B build -A x64
 
