@@ -3,7 +3,7 @@
 #define MyAppPublisher "Hunterice"
 
 [Setup]
-AppId={{A8F0E94A-9C3B-4D38-8D9A-ILLNESS000001}
+AppId={{A8F0E94A-9C3B-4D38-8D9A-1A11E5500001}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 AppPublisher={#MyAppPublisher}
