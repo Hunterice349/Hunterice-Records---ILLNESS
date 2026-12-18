@@ -1072,11 +1072,16 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
     {
         // Each chorus voice processes the same dry source independently. Their wet
         // outputs are averaged, then blended with the untouched dry signal.
-        aftermathChorusDry.makeCopyOf(buffer, true);
+        // Keep the prepared buffers at their maximum size. makeCopyOf() would
+        // resize them to each host block and can allocate on the audio thread
+        // when a DAW changes its block size during playback.
+        for (int channel = 0; channel < buffer.getNumChannels(); ++channel)
+            aftermathChorusDry.copyFrom(channel, 0, buffer, channel, 0, blockSamples);
         buffer.clear();
         for (int voice = 0; voice < chorusVoiceCount; ++voice)
         {
-            aftermathChorusScratch.makeCopyOf(aftermathChorusDry, true);
+            for (int channel = 0; channel < buffer.getNumChannels(); ++channel)
+                aftermathChorusScratch.copyFrom(channel, 0, aftermathChorusDry, channel, 0, blockSamples);
             auto& chorus = aftermathChorusVoices[(size_t) voice];
             const auto voicePosition = (float) voice - (float) (chorusVoiceCount - 1) * 0.5f;
             chorus.setRate(juce::jlimit(0.05f, 8.0f, chorusRate * (0.82f + 0.07f * (float) voice)));
@@ -1086,7 +1091,8 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
             chorus.setFeedback(0.0f);
             chorus.setMix(1.0f);
             juce::dsp::AudioBlock<float> voiceBlock(aftermathChorusScratch);
-            juce::dsp::ProcessContextReplacing<float> voiceContext(voiceBlock);
+            auto activeVoiceBlock = voiceBlock.getSubBlock(0, (size_t) blockSamples);
+            juce::dsp::ProcessContextReplacing<float> voiceContext(activeVoiceBlock);
             chorus.process(voiceContext);
             for (int channel = 0; channel < buffer.getNumChannels(); ++channel)
                 buffer.addFrom(channel, 0, aftermathChorusScratch, channel, 0, blockSamples,
