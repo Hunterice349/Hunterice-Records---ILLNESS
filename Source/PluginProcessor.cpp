@@ -465,6 +465,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout IllnessAudioProcessor::creat
             unit = "deg";
         else if (id == "compressor_threshold" || id == "compressor_makeup")
             unit = "dB";
+        else if (id == "compressor_ratio")
+            unit = ":1";
         else if (id == "master_limiter")
             unit = "On/Off";
         else if (id == "illness_level" || id == "osc2_level" || id == "osc_balance"
@@ -497,6 +499,18 @@ juce::AudioProcessorValueTreeState::ParameterLayout IllnessAudioProcessor::creat
                 {
                     const auto value = text.trim().toUpperCase();
                     return value == "ON" ? 1.0f : (value == "OFF" ? 0.0f : text.getFloatValue());
+                });
+        }
+        else if (unit == ":1")
+        {
+            attributes = attributes
+                .withStringFromValueFunction([](float parameterValue, int)
+                {
+                    return String(parameterValue, 1);
+                })
+                .withValueFromStringFunction([](const String& text)
+                {
+                    return text.getFloatValue();
                 });
         }
         else if (unit == "%")
