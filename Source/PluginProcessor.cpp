@@ -847,6 +847,7 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
         buffer.clear();
         synthesiser.allNotesOff(0, false);
         filterEnvelope.reset();
+        matrixAmpEnvelope.reset();
         heldMidiNotes = {};
         sustainedMidiNotes = {};
         sustainPedalDown = {};
@@ -1019,11 +1020,10 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
                     {
                         activeMidiNoteCount = juce::jmax(0, activeMidiNoteCount - 1);
                         if (activeMidiNoteCount == 0)
+                        {
                             filterEnvelope.noteOff();
-                    if (activeMidiNoteCount == 0)
-                        matrixAmpEnvelope.noteOff();
-                        if (activeMidiNoteCount == 0)
                             matrixAmpEnvelope.noteOff();
+                        }
                     }
                 }
             }
@@ -1045,7 +1045,10 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
                         }
                         activeMidiNoteCount = juce::jmax(0, activeMidiNoteCount - released);
                         if (activeMidiNoteCount == 0)
+                        {
                             filterEnvelope.noteOff();
+                            matrixAmpEnvelope.noteOff();
+                        }
                     }
                     sustainPedalDown[channel] = pedalDown;
                 }
@@ -1064,11 +1067,15 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
                     if (activeMidiNoteCount == 0)
                     {
                         if (controller == 120)
+                        {
                             filterEnvelope.reset();
-                        if (controller == 120)
                             matrixAmpEnvelope.reset();
+                        }
                         else
+                        {
                             filterEnvelope.noteOff();
+                            matrixAmpEnvelope.noteOff();
+                        }
                     }
                 }
             }
@@ -1193,7 +1200,7 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
         filterFmPhase += juce::MathConstants<float>::twoPi * fmRate / (float) currentSampleRate;
         if (filterFmPhase >= juce::MathConstants<float>::twoPi)
             filterFmPhase -= juce::MathConstants<float>::twoPi;
-        const auto fmOctaves = std::sin(filterFmPhase) * fmAmount * 2.0f;
+        const auto fmOctaves = std::sin(filterFmPhase) * juce::jlimit(0.0f, 1.0f, fmAmount + matrixFmAmount) * 2.0f;
         const auto envOctaves = envValue * juce::jlimit(0.0f, 1.0f, envDepth + matrixEnvDepth) * 4.0f;
         const auto modulatedCutoff = juce::jlimit(20.0f, (float) currentSampleRate * 0.45f,
             cutoff * std::pow(2.0f, fmOctaves + envOctaves + matrixCutoffOctaves));
@@ -1201,7 +1208,6 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
             resonance + juce::jlimit(0.0f, 1.0f, aggression + matrixAggression)
                 * (1.0f - resonance) * 0.98f + matrixResonance);
         const auto modulatedDrive = juce::jlimit(0.0f, 1.0f, drive + matrixDrive);
-        const auto modulatedFmAmount = juce::jlimit(0.0f, 1.0f, fmAmount + matrixFmAmount);
         const auto modulatedModeBlend = juce::jlimit(0.0f, 1.0f, modeBlend + matrixModeBlend);
         for (auto& activeFilter : filters)
             activeFilter.setCutoffFrequency(modulatedCutoff);
