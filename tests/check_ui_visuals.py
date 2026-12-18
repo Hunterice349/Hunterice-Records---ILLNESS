@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Static regression checks for ILLNESS visual editor dashboards."""
 from pathlib import Path
+import re
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
