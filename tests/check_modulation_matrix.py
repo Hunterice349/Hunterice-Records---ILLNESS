@@ -251,8 +251,8 @@ if "if (syncLower == 0)" not in PROCESSOR or "firstSyncedRate - rate" not in PRO
     fail("LFO Free-to-sync transition must interpolate from free rate")
 if "const auto multiplier = syncMultipliers[lowerIndex]" not in PROCESSOR:
     fail("Adjacent tempo divisions must interpolate without a rate jump")
-if "(hostBpm / 60.0f) * multiplier" not in PROCESSOR:
-    fail("Tempo-synced LFO must derive rate from host BPM")
+if "(smoothedHostBpm / 60.0f) * multiplier" not in PROCESSOR:
+    fail("Tempo-synced LFO must derive rate from smoothed host BPM")
 
 if "std::array<std::atomic<float>, 4> matrixOscillatorModulation" not in HEADER:
     fail("Oscillator modulation bridge is missing")
