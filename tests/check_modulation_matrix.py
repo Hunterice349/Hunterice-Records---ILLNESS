@@ -200,6 +200,23 @@ if "lfoDelayElapsed = {};" not in note_on_body:
 if not (note_on_body.find("if (++activeMidiNoteCount == 1)") < note_on_body.find("lfoDelayElapsed = {};")):
     fail("RELAPSE delay reset must occur only inside the first-note transition")
 
+# Keep the LFO waveform menu, DSP enum indices, and restored parameter
+# values aligned. Choice order is serialized by APVTS and must not drift.
+if '{ "Sine", "Triangle", "Saw", "Square", "Sample & Hold" }' not in EDITOR:
+    fail("LFO waveform UI choice order no longer matches DSP indices")
+if 'case 0: return std::sin(twoPi * phase)' not in PROCESSOR:
+    fail("LFO waveform index 0 must remain Sine")
+if 'case 1: return 1.0f - 4.0f * std::abs(phase - 0.5f)' not in PROCESSOR:
+    fail("LFO waveform index 1 must remain Triangle")
+if 'case 2: return 2.0f * phase - 1.0f' not in PROCESSOR:
+    fail("LFO waveform index 2 must remain Saw")
+if 'case 3: return phase < 0.5f ? 1.0f : -1.0f' not in PROCESSOR:
+    fail("LFO waveform index 3 must remain Square")
+if 'case 4: return lfoRandomValue[(size_t) lfo]' not in PROCESSOR:
+    fail("LFO waveform index 4 must remain Sample & Hold")
+if 'lfoWaveformSmoothers[(size_t) lfo].setCurrentAndTargetValue(' not in PROCESSOR:
+    fail("LFO waveform smoother must initialize from restored APVTS state")
+
 # Host tempo must be finite and bounded before driving tempo-synced LFOs.
 # LFO waveform selector automation must crossfade between adjacent shapes.
 if "lfoWaveformSmoothers[lfo].setTargetValue(lfoWaveformParams[lfo]->load" not in PROCESSOR:
