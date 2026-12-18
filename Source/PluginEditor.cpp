@@ -546,6 +546,7 @@ void IllnessAudioProcessorEditor::resized()
         const int x = left + col * cellW;
         const int y = top + row * cellH;
         control->label.setBounds(x + px(4.0f), y, cellW - px(8.0f), px(22.0f));
+        control->label.setFont(juce::Font(juce::FontOptions(13.0f * scale, juce::Font::bold)));
         if (control->isChoice)
             control->combo.setBounds(x + px(12.0f), y + px(34.0f), cellW - px(24.0f), px(34.0f));
         else
