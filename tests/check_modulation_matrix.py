@@ -112,6 +112,9 @@ for required in (
     "controller == 64",
     "controller == 120 || controller == 123",
     "matrixDestinationFades",
+    "matrixQueuedDestinations",
+    "destinationFade.isSmoothing()",
+    "queuedDestination = requestedDestination",
     "matrixSourceSmoothers",
 ):
     if required not in PROCESSOR and required not in HEADER:
