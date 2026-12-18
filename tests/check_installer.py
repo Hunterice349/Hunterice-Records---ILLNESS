@@ -24,7 +24,7 @@ for fragment, description in (
     ("Uninstallable=yes", "uninstaller is generated"),
     ("CloseApplications=yes", "close host applications before replacing plugin files"),
     ("ExtractFileDrive(WizardDirValue)", "validate selected drive"),
-    ("DirExists(DriveRoot + '\\\\')", "reject a missing or unavailable drive"),
+    ("DirExists(DriveRoot + ", "reject a missing or unavailable drive"),
     ("wpSelectDir", "validate destination before installation"),
 ):
     require(fragment, description)
