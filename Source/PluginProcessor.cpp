@@ -107,7 +107,8 @@ public:
           ringModFrequency(state, "ring_mod_frequency"),
           wavefoldAmount(state, "wavefold_amount"),
           randomPitchAmount(state, "random_pitch_amount"),
-          nonlinearDrive(state, "nonlinear_drive")
+          nonlinearDrive(state, "nonlinear_drive"),
+          dissociationFm(state, "dissociation_fm")
     {
     }
 
@@ -141,6 +142,7 @@ public:
         initializeSmoother(wavefoldAmountSmoother, wavefoldAmount.get(), getSampleRate());
         initializeSmoother(randomPitchAmountSmoother, randomPitchAmount.get(), getSampleRate());
         initializeSmoother(nonlinearDriveSmoother, nonlinearDrive.get(), getSampleRate());
+        initializeSmoother(dissociationFmSmoother, dissociationFm.get(), getSampleRate());
         randomPitchPhase = 0.0f;
         randomPitchOffsetSmoother.reset(getSampleRate(), 0.03);
         randomPitchOffsetSmoother.setCurrentAndTargetValue(0.0f);
@@ -205,6 +207,7 @@ public:
         wavefoldAmountSmoother.setTargetValue(wavefoldAmount.get());
         randomPitchAmountSmoother.setTargetValue(randomPitchAmount.get());
         nonlinearDriveSmoother.setTargetValue(nonlinearDrive.get());
+        dissociationFmSmoother.setTargetValue(dissociationFm.get());
 
         for (int i = 0; i < numSamples; ++i)
         {
@@ -257,7 +260,9 @@ public:
                 const auto modulatorLower = renderWave(waveBLower, phase2[(size_t) u], incB);
                 const auto modulatorUpper = renderWave(waveBUpper, phase2[(size_t) u], incB);
                 const auto modulator = modulatorLower + (modulatorUpper - modulatorLower) * waveBMix;
-                const auto modulatedPhase = phase1[(size_t) u] + modulator * fmAmount * 0.12f;
+                const auto dissociationAmount = dissociationFmSmoother.getNextValue();
+                const auto modulatedPhase = phase1[(size_t) u]
+                    + modulator * (fmAmount * 0.12f + dissociationAmount * 0.3f);
                 const auto waveALower = juce::jlimit(0, 3, (int) std::floor(waveA));
                 const auto waveAUpper = juce::jmin(3, waveALower + 1);
                 const auto waveAMix = juce::jlimit(0.0f, 1.0f, waveA - (float) waveALower);
@@ -373,7 +378,7 @@ private:
     int currentMidiChannel = 1;
     Parameter level, voices, detune, waveform1, waveform2, osc2Level, balance;
     Parameter shaping, fm, sub, noise, drift, attack, decay, sustain, release, curve;
-    Parameter ringModAmount, ringModFrequency, wavefoldAmount, randomPitchAmount, nonlinearDrive;
+    Parameter ringModAmount, ringModFrequency, wavefoldAmount, randomPitchAmount, nonlinearDrive, dissociationFm;
     juce::ADSR envelope;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> levelSmoother, detuneSmoother;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> osc2LevelSmoother, balanceSmoother;
@@ -387,6 +392,7 @@ private:
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> wavefoldAmountSmoother;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> randomPitchAmountSmoother;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> nonlinearDriveSmoother;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> dissociationFmSmoother;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> randomPitchOffsetSmoother;
     juce::Random random;
     std::array<float, maxUnisonVoices> phase1 {};
@@ -466,6 +472,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout IllnessAudioProcessor::creat
     addFloat("wavefold_amount", "DISTORTED REALITY", { 0.0f, 1.0f }, 0.0f);
     addFloat("random_pitch_amount", "PARANOIA", { 0.0f, 1.0f }, 0.0f);
     addFloat("nonlinear_drive", "DEGENERATION", { 0.0f, 1.0f }, 0.0f);
+    addFloat("dissociation_fm", "DISSOCIATION", { 0.0f, 1.0f }, 0.0f);
 
     // Independent FILTER envelope; kept separate from the amplifier ADSR.
     addFloat("filter_attack", "FILTER PANIC", { 0.001f, 5.0f }, 0.02f);
