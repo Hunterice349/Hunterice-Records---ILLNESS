@@ -128,10 +128,11 @@ IllnessAudioProcessorEditor::IllnessAudioProcessorEditor(IllnessAudioProcessor& 
     // Restore the last editor geometry and selected page from the plugin state.
     // Values are clamped so malformed/old host state cannot create an unusable window.
     const auto savedWidth = (int) audioProcessor.parameters.state.getProperty("illnessEditorWidth", 1160);
-    const auto savedHeight = (int) audioProcessor.parameters.state.getProperty("illnessEditorHeight", 900);
     const auto savedPage = (int) audioProcessor.parameters.state.getProperty("illnessEditorPage", 0);
+    // Keep one fixed aspect ratio. Width is the persisted scale source; height
+    // is derived so malformed/older state cannot stretch the interface.
     const auto restoredWidth = juce::jlimit(812, 2320, savedWidth);
-    const auto restoredHeight = juce::jlimit(630, 1800, savedHeight);
+    const auto restoredHeight = juce::roundToInt((double) restoredWidth * 900.0 / 1160.0);
     setSize(restoredWidth, restoredHeight);
     setResizable(true, true);
     setResizeLimits(812, 630, 2320, 1800);
@@ -438,25 +439,25 @@ void IllnessAudioProcessorEditor::paint(juce::Graphics& g)
     constexpr float designHeight = 900.0f;
     g.fillAll(backgroundColour);
     g.setColour(accentColour);
-    g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(10.0f), 16.0f, 2.0f);
+    g.drawRoundedRectangle(juce::Rectangle<float>(0.0f, 0.0f, designWidth, designHeight).reduced(10.0f), 16.0f, 2.0f);
 
     g.setColour(textColour);
     g.setFont(juce::Font(juce::FontOptions(34.0f, juce::Font::bold)));
-    g.drawText("ILLNESS", 28, 18, getWidth() - 56, 46, juce::Justification::centredLeft);
+    g.drawText("ILLNESS", 28, 18, (int) designWidth - 56, 46, juce::Justification::centredLeft);
     g.setColour(mutedColour);
     g.setFont(juce::Font(juce::FontOptions(12.0f)));
     g.drawText("BIO-HORROR SYNTHESIZER  /  ANALOG ORGANIC ENGINE",
-               30, 65, getWidth() - 60, 22, juce::Justification::centredLeft);
+               30, 65, (int) designWidth - 60, 22, juce::Justification::centredLeft);
 
     g.setColour(panelColour);
     g.fillRoundedRectangle(juce::Rectangle<float>(22.0f, 132.0f,
                               designWidth - 44.0f, designHeight - 154.0f), 12.0f);
     g.setColour(accentColour.withAlpha(0.65f));
     g.drawRoundedRectangle(juce::Rectangle<float>(22.0f, 132.0f,
-                              (float) getWidth() - 44.0f, (float) getHeight() - 154.0f), 12.0f, 1.0f);
+                              designWidth - 44.0f, designHeight - 154.0f), 12.0f, 1.0f);
     g.setColour(textColour);
     g.setFont(juce::Font(juce::FontOptions(17.0f, juce::Font::bold)));
-    g.drawText(pageNames[activePage], 42, 145, getWidth() - 84, 26, juce::Justification::centredLeft);
+    g.drawText(pageNames[activePage], 42, 145, (int) designWidth - 84, 26, juce::Justification::centredLeft);
 
     const int left = 40;
     const int top = 184;
@@ -480,7 +481,7 @@ void IllnessAudioProcessorEditor::paint(juce::Graphics& g)
     else if (pageNames[activePage] == "ENV")
     {
         const auto cardY = (float) (top + cellH * 2 + 12);
-        const auto cardH = (float) getHeight() - cardY - 30.0f;
+        const auto cardH = designHeight - cardY - 30.0f;
         const auto cardW = ((float) areaW - 16.0f) * 0.5f;
         drawEnvelopePreview(g, { (float) left, cardY, cardW, cardH },
             readParameter(audioProcessor, "amp_attack", 0.01f),
