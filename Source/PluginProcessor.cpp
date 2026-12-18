@@ -335,7 +335,8 @@ private:
 
 IllnessAudioProcessor::IllnessAudioProcessor()
     : AudioProcessor(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true)),
-      parameters(*this, nullptr, "ILLNESS_STATE", createParameterLayout())
+      parameters(*this, nullptr, "ILLNESS_STATE", createParameterLayout()),
+      synthesiser(channelPitchBendSemitones)
 {
     synthesiser.clearVoices();
     for (auto& bend : channelPitchBendSemitones)
