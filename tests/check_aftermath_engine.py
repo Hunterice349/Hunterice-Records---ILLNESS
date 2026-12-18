@@ -38,6 +38,7 @@ for fragment, description in (
     ("parameters.getRawParameterValue(\"master_limiter\")", "master limiter switch"),
     ("if (!std::isfinite(value))", "final bus input finite guard"),
     ("std::isfinite(outputSample) ? outputSample : 0.0f", "host output finite guard"),
+    ("buffer.setSample(channel, sample, safeOutputSample)", "write only sanitized samples to the host buffer"),
     ("peak = juce::jmax(peak, std::abs(safeOutputSample))", "finite peak detection"),
     ("masterLimiterGain", "smoothed master limiter gain"),
 ):
