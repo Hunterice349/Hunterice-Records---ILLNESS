@@ -23,6 +23,27 @@ float polyBlep(float phase, float increment) noexcept
     return 0.0f;
 }
 
+float polyBlamp(float phase, float increment) noexcept
+{
+    // Integrated BLEP residual for correcting slope discontinuities.
+    if (increment <= 0.0f || increment >= 0.5f)
+        return 0.0f;
+
+    if (phase < increment)
+    {
+        const auto t = phase / increment;
+        return increment * (t * t * t / 3.0f - t * t + t - 1.0f / 3.0f);
+    }
+
+    if (phase > 1.0f - increment)
+    {
+        const auto t = (phase - 1.0f) / increment;
+        return increment * (t * t * t / 3.0f + t * t + t + 1.0f / 3.0f);
+    }
+
+    return 0.0f;
+}
+
 float renderWave(int waveform, float phase, float increment) noexcept
 {
     phase -= std::floor(phase);
@@ -37,7 +58,14 @@ float renderWave(int waveform, float phase, float increment) noexcept
             value -= polyBlep(std::fmod(phase + 0.5f, 1.0f), increment);
             return value;
         }
-        case 3: return 1.0f - 4.0f * std::abs(phase - 0.5f);
+        case 3:
+        {
+            // Correct both triangle corners with PolyBLAMP to reduce high-frequency aliasing.
+            const auto ideal = 1.0f - 4.0f * std::abs(phase - 0.5f);
+            const auto risingCorner = polyBlamp(phase, increment);
+            const auto fallingCorner = polyBlamp(std::fmod(phase + 0.5f, 1.0f), increment);
+            return ideal + 8.0f * risingCorner - 8.0f * fallingCorner;
+        }
         default: return std::sin(twoPi * phase);
     }
 }
