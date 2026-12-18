@@ -410,6 +410,18 @@ private:
 };
 }
 
+bool IllnessAudioProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const
+{
+    // ILLNESS is an instrument with no input bus; accept the common mono and stereo
+    // output layouts so hosts can instantiate it on either kind of track.
+    if (layouts.inputBuses.size() != 0)
+        return false;
+
+    const auto output = layouts.getMainOutputChannelSet();
+    return output == juce::AudioChannelSet::mono()
+        || output == juce::AudioChannelSet::stereo();
+}
+
 IllnessAudioProcessor::IllnessAudioProcessor()
     : AudioProcessor(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true)),
       parameters(*this, nullptr, "ILLNESS_STATE", createParameterLayout()),
@@ -1006,8 +1018,11 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
                 * (delayed - aftermathDelayToneState[(size_t) channel]);
             delayRead[(size_t) channel] = aftermathDelayToneState[(size_t) channel];
         }
-        const auto crossLeft = delayRead[0] * (1.0f - delayWidth) + delayRead[1] * delayWidth;
-        const auto crossRight = delayRead[1] * (1.0f - delayWidth) + delayRead[0] * delayWidth;
+        const auto monoOutput = buffer.getNumChannels() == 1;
+        const auto crossLeft = monoOutput ? delayRead[0]
+            : delayRead[0] * (1.0f - delayWidth) + delayRead[1] * delayWidth;
+        const auto crossRight = monoOutput ? delayRead[0]
+            : delayRead[1] * (1.0f - delayWidth) + delayRead[0] * delayWidth;
         for (int channel = 0; channel < buffer.getNumChannels(); ++channel)
         {
             auto value = buffer.getSample(channel, sample);
