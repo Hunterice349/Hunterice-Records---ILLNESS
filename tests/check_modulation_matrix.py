@@ -186,6 +186,22 @@ if "if (hasNextMidiEvent)" not in midi_loop or "nextMidiSample = metadata.sample
 if not (0 <= midi_loop.find("++midiIterator;") < midi_loop.find("nextMidiSample = metadata.samplePosition;")):
     fail("MIDI traversal must refresh event metadata after advancing")
 
+# RELAPSE must restart its delay when a fresh MIDI phrase begins, while
+# additional notes in a held chord must not repeatedly restart the fade-in.
+note_on_block = re.search(
+    r'if \(nextMidiMessage\.isNoteOn\(\)\)(.*?)\\n            \\}\\n            else if \(nextMidiMessage\.isNoteOff',
+    PROCESSOR, re.S
+)
+if not note_on_block:
+    fail("Could not locate sample-accurate MIDI note-on handling")
+note_on_body = note_on_block.group(1)
+if "if (++activeMidiNoteCount == 1)" not in note_on_body:
+    fail("LFO delay retrigger must be tied to the first note of a phrase")
+if "lfoDelayElapsed = {};" not in note_on_body:
+    fail("RELAPSE delay is not restarted on a new MIDI phrase")
+if not (note_on_body.find("if (++activeMidiNoteCount == 1)") < note_on_body.find("lfoDelayElapsed = {};")):
+    fail("RELAPSE delay reset must occur only inside the first-note transition")
+
 if "std::array<std::atomic<float>, 4> matrixOscillatorModulation" not in HEADER:
     fail("Oscillator modulation bridge is missing")
 if "matrixOscillatorModulation" not in PROCESSOR:
