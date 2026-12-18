@@ -137,26 +137,29 @@ namespace
     }
 
     void drawOscillatorPreview(juce::Graphics& g, juce::Rectangle<float> area,
-                               int waveformA, int waveformB, float shape, float balance)
+                               int waveformA, int waveformB, float shape, float balance,
+                               float osc2Level)
     {
         drawPreviewFrame(g, area, "FLESH GENERATOR  /  OSCILLATOR MODEL");
         auto graph = area.reduced(18.0f, 36.0f);
         const auto midY = graph.getCentreY();
+        const auto safeShape = juce::jlimit(0.0f, 1.0f, shape);
+        const auto safeBalance = juce::jlimit(0.0f, 1.0f, balance);
+        const auto safeOsc2 = juce::jlimit(0.0f, 1.0f, osc2Level);
         g.setColour(juce::Colour(0xff59434b));
         g.drawHorizontalLine((int) midY, graph.getX(), graph.getRight());
         for (int osc = 0; osc < 2; ++osc)
         {
             juce::Path path;
-            const auto wave = osc == 0 ? waveformA : waveformB;
-            const auto amplitude = osc == 0 ? 0.78f : 0.62f;
-            const auto offset = osc == 0 ? 0.0f : 0.22f;
+            const auto wave = juce::jlimit(0, 3, osc == 0 ? waveformA : waveformB);
+            const auto level = osc == 0 ? (1.0f - safeBalance) : safeOsc2 * safeBalance;
+            const auto amplitude = 0.82f * level;
             for (int i = 0; i <= 180; ++i)
             {
                 const auto t = (float) i / 180.0f;
-                const auto value = previewWave(wave, t * 2.0f + offset, shape);
+                const auto value = previewWave(wave, t * 2.0f, safeShape);
                 const auto x = graph.getX() + t * graph.getWidth();
-                const auto y = midY - value * graph.getHeight() * amplitude
-                    * (osc == 0 ? (1.0f - balance * 0.35f) : (0.65f + balance * 0.35f));
+                const auto y = midY - value * graph.getHeight() * amplitude;
                 if (i == 0) path.startNewSubPath(x, y); else path.lineTo(x, y);
             }
             g.setColour(osc == 0 ? accentColour : mutedColour.withAlpha(0.9f));
@@ -164,8 +167,8 @@ namespace
         }
         g.setColour(mutedColour);
         g.setFont(juce::Font(juce::FontOptions(10.0f)));
-        g.drawText("MODEL PREVIEW  /  NOT AN AUDIO METER", graph.removeFromBottom(14.0f).toNearestInt(),
-                   juce::Justification::centredRight);
+        g.drawText("OSC 1 / OSC 2  •  MODEL PREVIEW, NOT AN AUDIO METER",
+                   graph.removeFromBottom(14.0f).toNearestInt(), juce::Justification::centredRight);
     }
 
     void drawFilterResponsePreview(juce::Graphics& g, juce::Rectangle<float> area,
@@ -219,8 +222,16 @@ namespace
         const auto rowH = inner.getHeight() / 8.0f;
         for (int slot = 0; slot < 8; ++slot)
         {
-            const auto source = juce::roundToInt(readParameter(processor, "matrix" + juce::String(slot + 1) + "_source"));
-            const auto target = juce::roundToInt(readParameter(processor, "matrix" + juce::String(slot + 1) + "_destination"));
+            const juce::StringArray sourceNames { "Off", "LFO 1", "LFO 2", "AMP ENV", "FILTER ENV", "PARANOIA", "INSTABILITY" };
+            const juce::StringArray targetNames { "Off", "GAS / Cutoff", "HALLUCINATION / Resonance",
+                "SUFFOCATION / Filter Drive", "CHOKING / Filter Env", "PRESSURE / Filter FM",
+                "OBSTRUCTION / Mode Blend", "AGGRESSION / Self Osc", "REPETITION / Delay Feedback",
+                "HAUNTED / Delay Wet", "BRUTALITY / Distortion Drive", "CONTAMINATION / Distortion Wet",
+                "FLESH / Pitch", "POSSESSION / Osc Balance", "MALFORMATION / Wave Shape", "MUTILATION / Oscillator FM" };
+            const auto source = juce::jlimit(0, sourceNames.size() - 1,
+                juce::roundToInt(readParameter(processor, "matrix" + juce::String(slot + 1) + "_source")));
+            const auto target = juce::jlimit(0, targetNames.size() - 1,
+                juce::roundToInt(readParameter(processor, "matrix" + juce::String(slot + 1) + "_destination")));
             const auto depth = juce::jlimit(-1.0f, 1.0f,
                 readParameter(processor, "matrix" + juce::String(slot + 1) + "_depth"));
             const auto y = inner.getY() + rowH * (float) slot;
@@ -239,7 +250,7 @@ namespace
                                    rowH * 0.36f, 2.0f);
             g.setColour(textColour);
             const auto status = source == 0 || target == 0 ? "OFF" :
-                ("SRC " + juce::String(source) + "  >  DST " + juce::String(target));
+                (sourceNames[source] + "  >  " + targetNames[target]);
             g.drawText(status, barX + barW + 12.0f, (int) y,
                        juce::roundToInt(inner.getRight() - barX - barW - 14.0f), (int) rowH,
                        juce::Justification::centredLeft);
@@ -251,7 +262,7 @@ namespace
     {
         drawPreviewFrame(g, area, "AFTERMATH  /  EFFECT SIGNAL PATH");
         const juce::StringArray names { "REVERB", "DELAY", "DISTORTION", "CHORUS", "COMPRESSOR" };
-        const juce::StringArray ids { "reverb_wet", "delay_wet", "distortion_wet", "chorus_wet", "compressor_makeup" };
+        const juce::StringArray ids { "reverb_wet", "delay_wet", "distortion_wet", "chorus_wet", "compressor_threshold" };
         auto inner = area.reduced(16.0f, 34.0f);
         const auto gap = 8.0f;
         const auto blockW = (inner.getWidth() - gap * 4.0f) / 5.0f;
@@ -262,7 +273,13 @@ namespace
             g.fillRoundedRectangle(x, inner.getY() + 4.0f, blockW, inner.getHeight() - 8.0f, 5.0f);
             g.setColour(accentColour.withAlpha(0.8f));
             g.drawRoundedRectangle(x, inner.getY() + 4.0f, blockW, inner.getHeight() - 8.0f, 5.0f, 1.0f);
-            const auto value = juce::jlimit(0.0f, 1.0f, readParameter(processor, ids[i]));
+            const auto rawValue = readParameter(processor, ids[i]);
+            // Wet controls are already normalized. Compressor threshold is -60..0 dB,
+            // so convert it to a 0..1 activity-position display instead of treating
+            // the makeup gain (0..24 dB) as a wet amount.
+            const auto value = i == 4
+                ? juce::jlimit(0.0f, 1.0f, (rawValue + 60.0f) / 60.0f)
+                : juce::jlimit(0.0f, 1.0f, rawValue);
             g.setColour(accentColour);
             g.fillRoundedRectangle(x + 7.0f, inner.getBottom() - 18.0f - value * (inner.getHeight() - 34.0f),
                                    blockW - 14.0f, 5.0f + value * (inner.getHeight() - 34.0f), 2.0f);
@@ -672,7 +689,8 @@ void IllnessAudioProcessorEditor::paint(juce::Graphics& g)
             juce::roundToInt(readParameter(audioProcessor, "waveform")),
             juce::roundToInt(readParameter(audioProcessor, "waveform2")),
             readParameter(audioProcessor, "wave_shaping"),
-            readParameter(audioProcessor, "osc_balance"));
+            readParameter(audioProcessor, "osc_balance"),
+            readParameter(audioProcessor, "osc2_level"));
     }
     else if (pageNames[activePage] == "FILTER")
     {
