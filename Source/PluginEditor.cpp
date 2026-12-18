@@ -323,7 +323,7 @@ void IllnessAudioProcessorEditor::addSlider(const juce::String& page, const juce
              || id == "distortion_compression" || id == "distortion_wet" || id == "chorus_depth"
              || id == "chorus_width" || id == "chorus_wet" || id == "filter_sustain"
              || id == "final_fx_wet" || id == "final_saturation" || id == "final_soft_clip"
-             || id == "master_output" || id == "master_limiter"
+             || id == "master_output"
              || id == "lfo1_amount" || id == "lfo1_randomness" || id == "lfo1_shape"
              || id == "lfo2_amount" || id == "lfo2_randomness" || id == "lfo2_shape")
     {
@@ -340,6 +340,20 @@ void IllnessAudioProcessorEditor::addSlider(const juce::String& page, const juce
         const auto parsed = text.getDoubleValue();
         return suffix == "%" ? parsed * 0.01 : parsed;
     };
+    if (id == "master_limiter")
+    {
+        control->slider.textFromValueFunction = [](double value)
+        {
+            return value >= 0.5 ? juce::String("ON") : juce::String("OFF");
+        };
+        control->slider.valueFromTextFunction = [](const juce::String& text)
+        {
+            const auto value = text.trim().toUpperCase();
+            if (value == "ON") return 1.0;
+            if (value == "OFF") return 0.0;
+            return text.getDoubleValue();
+        };
+    }
     addAndMakeVisible(control->label);
     addAndMakeVisible(control->slider);
     controls.push_back(std::move(control));
