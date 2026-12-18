@@ -121,6 +121,17 @@ if "std::array<std::atomic<float>, 4> matrixOscillatorModulation" not in HEADER:
     fail("Oscillator modulation bridge is missing")
 if "matrixOscillatorModulation" not in PROCESSOR:
     fail("Oscillator modulation bridge is not used by the processor")
+# The synth is rendered before the matrix's per-sample control pass. Publishing
+# every intermediate value would waste atomic traffic: only the block's final
+# value is visible to voices in the following block.
+if not re.search(
+    r'if \(sample == buffer\.getNumSamples\(\) - 1\)\\s*\\{\\s*'
+    r'matrixOscillatorModulation\\[0\\]\\.store',
+    PROCESSOR
+):
+    fail("Oscillator matrix values must be published once at the end of the block")
+if PROCESSOR.count("matrixOscillatorModulation[0].store") != 1:
+    fail("Unexpected duplicate oscillator matrix publication")
 
 # Audio-rate DSP must use a cached atomic pointer, not perform APVTS lookup per sample.
 if PROCESSOR.count('parameters.getRawParameterValue("distortion_type")') != 1:
