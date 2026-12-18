@@ -120,6 +120,158 @@ namespace
         g.setColour(accentColour);
         g.strokePath(path, juce::PathStrokeType(2.0f));
     }
+
+    float previewWave(int waveform, float phase, float shape)
+    {
+        const auto t = phase - std::floor(phase);
+        float value = 0.0f;
+        switch (waveform)
+        {
+            case 1: value = 2.0f * t - 1.0f; break;
+            case 2: value = t < 0.5f ? 1.0f : -1.0f; break;
+            case 3: value = 1.0f - 4.0f * std::abs(t - 0.5f); break;
+            default: value = std::sin(juce::MathConstants<float>::twoPi * t); break;
+        }
+        const auto folded = std::tanh(value * (1.0f + shape * 12.0f));
+        return value + (folded - value) * shape;
+    }
+
+    void drawOscillatorPreview(juce::Graphics& g, juce::Rectangle<float> area,
+                               int waveformA, int waveformB, float shape, float balance)
+    {
+        drawPreviewFrame(g, area, "FLESH GENERATOR  /  OSCILLATOR MODEL");
+        auto graph = area.reduced(18.0f, 36.0f);
+        const auto midY = graph.getCentreY();
+        g.setColour(juce::Colour(0xff59434b));
+        g.drawHorizontalLine((int) midY, graph.getX(), graph.getRight());
+        for (int osc = 0; osc < 2; ++osc)
+        {
+            juce::Path path;
+            const auto wave = osc == 0 ? waveformA : waveformB;
+            const auto amplitude = osc == 0 ? 0.78f : 0.62f;
+            const auto offset = osc == 0 ? 0.0f : 0.22f;
+            for (int i = 0; i <= 180; ++i)
+            {
+                const auto t = (float) i / 180.0f;
+                const auto value = previewWave(wave, t * 2.0f + offset, shape);
+                const auto x = graph.getX() + t * graph.getWidth();
+                const auto y = midY - value * graph.getHeight() * amplitude
+                    * (osc == 0 ? (1.0f - balance * 0.35f) : (0.65f + balance * 0.35f));
+                if (i == 0) path.startNewSubPath(x, y); else path.lineTo(x, y);
+            }
+            g.setColour(osc == 0 ? accentColour : mutedColour.withAlpha(0.9f));
+            g.strokePath(path, juce::PathStrokeType(osc == 0 ? 2.2f : 1.5f));
+        }
+        g.setColour(mutedColour);
+        g.setFont(juce::Font(juce::FontOptions(10.0f)));
+        g.drawText("MODEL PREVIEW  /  NOT AN AUDIO METER", graph.removeFromBottom(14.0f).toNearestInt(),
+                   juce::Justification::centredRight);
+    }
+
+    void drawFilterResponsePreview(juce::Graphics& g, juce::Rectangle<float> area,
+                                   int mode, float cutoff, float resonance)
+    {
+        drawPreviewFrame(g, area, "STRANGULATION  /  FILTER RESPONSE MODEL");
+        auto graph = area.reduced(18.0f, 36.0f);
+        const auto bottom = graph.getBottom();
+        const auto cutoffHz = juce::jlimit(20.0f, 20000.0f, cutoff);
+        const auto cutoffX = graph.getX() + graph.getWidth()
+            * std::log(cutoffHz / 20.0f) / std::log(1000.0f);
+        g.setColour(juce::Colour(0xff59434b));
+        for (int i = 1; i < 4; ++i)
+            g.drawHorizontalLine(juce::roundToInt(graph.getY() + graph.getHeight() * i / 4.0f),
+                                 graph.getX(), graph.getRight());
+        g.drawVerticalLine(juce::roundToInt(cutoffX), graph.getY(), bottom);
+        juce::Path response;
+        for (int i = 0; i <= 180; ++i)
+        {
+            const auto t = (float) i / 180.0f;
+            const auto hz = 20.0f * std::pow(1000.0f, t);
+            const auto ratio = hz / cutoffHz;
+            const auto peak = std::exp(-std::pow(std::log(juce::jmax(0.001f, ratio)), 2.0f) * 7.0f)
+                              * juce::jlimit(0.0f, 1.0f, resonance) * 0.75f;
+            float gain = 0.0f;
+            switch (mode)
+            {
+                case 1: gain = ratio * ratio / (1.0f + ratio * ratio); break;
+                case 2: gain = std::exp(-std::pow(std::log(juce::jmax(0.001f, ratio)), 2.0f) * 5.0f); break;
+                case 3: gain = 1.0f - std::exp(-std::pow(std::log(juce::jmax(0.001f, ratio)), 2.0f) * 5.0f); break;
+                default: gain = 1.0f / std::sqrt(1.0f + std::pow(ratio, 4.0f)); break;
+            }
+            gain = juce::jlimit(0.0f, 1.0f, gain + peak);
+            const auto x = graph.getX() + t * graph.getWidth();
+            const auto y = bottom - gain * graph.getHeight();
+            if (i == 0) response.startNewSubPath(x, y); else response.lineTo(x, y);
+        }
+        g.setColour(accentColour);
+        g.strokePath(response, juce::PathStrokeType(2.2f));
+        g.setColour(mutedColour);
+        g.setFont(juce::Font(juce::FontOptions(10.0f)));
+        g.drawText(juce::String(cutoffHz, 0) + " Hz  /  RES " + juce::String(resonance * 100.0f, 0) + "%",
+                   graph.removeFromBottom(14.0f).toNearestInt(), juce::Justification::centredRight);
+    }
+
+    void drawMatrixOverview(juce::Graphics& g, juce::Rectangle<float> area,
+                            const IllnessAudioProcessor& processor)
+    {
+        drawPreviewFrame(g, area, "MATRIX  /  EIGHT ROUTING SLOTS");
+        auto inner = area.reduced(14.0f, 32.0f);
+        const auto rowH = inner.getHeight() / 8.0f;
+        for (int slot = 0; slot < 8; ++slot)
+        {
+            const auto source = juce::roundToInt(readParameter(processor, "matrix" + juce::String(slot + 1) + "_source"));
+            const auto target = juce::roundToInt(readParameter(processor, "matrix" + juce::String(slot + 1) + "_destination"));
+            const auto depth = juce::jlimit(-1.0f, 1.0f,
+                readParameter(processor, "matrix" + juce::String(slot + 1) + "_depth"));
+            const auto y = inner.getY() + rowH * (float) slot;
+            g.setColour(mutedColour);
+            g.setFont(juce::Font(juce::FontOptions(10.0f)));
+            g.drawText("R" + juce::String(slot + 1), inner.getX(), (int) y, 24, (int) rowH,
+                       juce::Justification::centredLeft);
+            const auto barX = inner.getX() + 34.0f;
+            const auto barW = inner.getWidth() * 0.28f;
+            g.setColour(panelColour.brighter(0.35f));
+            g.fillRoundedRectangle(barX, y + rowH * 0.3f, barW, rowH * 0.36f, 2.0f);
+            g.setColour(accentColour);
+            const auto mid = barX + barW * 0.5f;
+            g.fillRoundedRectangle(depth >= 0.0f ? mid : mid + depth * barW * 0.5f,
+                                   y + rowH * 0.3f, std::abs(depth) * barW * 0.5f,
+                                   rowH * 0.36f, 2.0f);
+            g.setColour(textColour);
+            const auto status = source == 0 || target == 0 ? "OFF" :
+                ("SRC " + juce::String(source) + "  >  DST " + juce::String(target));
+            g.drawText(status, barX + barW + 12.0f, (int) y,
+                       juce::roundToInt(inner.getRight() - barX - barW - 14.0f), (int) rowH,
+                       juce::Justification::centredLeft);
+        }
+    }
+
+    void drawFxOverview(juce::Graphics& g, juce::Rectangle<float> area,
+                        const IllnessAudioProcessor& processor)
+    {
+        drawPreviewFrame(g, area, "AFTERMATH  /  EFFECT SIGNAL PATH");
+        const juce::StringArray names { "REVERB", "DELAY", "DISTORTION", "CHORUS", "COMPRESSOR" };
+        const juce::StringArray ids { "reverb_wet", "delay_wet", "distortion_wet", "chorus_wet", "compressor_makeup" };
+        auto inner = area.reduced(16.0f, 34.0f);
+        const auto gap = 8.0f;
+        const auto blockW = (inner.getWidth() - gap * 4.0f) / 5.0f;
+        for (int i = 0; i < names.size(); ++i)
+        {
+            const auto x = inner.getX() + i * (blockW + gap);
+            g.setColour(panelColour.brighter(0.25f));
+            g.fillRoundedRectangle(x, inner.getY() + 4.0f, blockW, inner.getHeight() - 8.0f, 5.0f);
+            g.setColour(accentColour.withAlpha(0.8f));
+            g.drawRoundedRectangle(x, inner.getY() + 4.0f, blockW, inner.getHeight() - 8.0f, 5.0f, 1.0f);
+            const auto value = juce::jlimit(0.0f, 1.0f, readParameter(processor, ids[i]));
+            g.setColour(accentColour);
+            g.fillRoundedRectangle(x + 7.0f, inner.getBottom() - 18.0f - value * (inner.getHeight() - 34.0f),
+                                   blockW - 14.0f, 5.0f + value * (inner.getHeight() - 34.0f), 2.0f);
+            g.setColour(textColour);
+            g.setFont(juce::Font(juce::FontOptions(10.0f, juce::Font::bold)));
+            g.drawFittedText(names[i], juce::Rectangle<int>((int) x + 3, (int) inner.getY() + 8,
+                              (int) blockW - 6, 24), juce::Justification::centred, 1);
+        }
+    }
 }
 
 IllnessAudioProcessorEditor::IllnessAudioProcessorEditor(IllnessAudioProcessor& p)
@@ -511,6 +663,37 @@ void IllnessAudioProcessorEditor::paint(juce::Graphics& g)
             readParameter(audioProcessor, "filter_sustain", 0.0f),
             readParameter(audioProcessor, "filter_release", 0.4f),
             readParameter(audioProcessor, "trauma_curve", 0.5f), "STRANGULATION  /  FILTER ENV");
+    }
+    else if (pageNames[activePage] == "FLESH")
+    {
+        const auto cardY = (float) (top + cellH * 3 + 8);
+        const auto cardH = designHeight - cardY - 30.0f;
+        drawOscillatorPreview(g, { (float) left, cardY, (float) areaW, cardH },
+            juce::roundToInt(readParameter(audioProcessor, "waveform")),
+            juce::roundToInt(readParameter(audioProcessor, "waveform2")),
+            readParameter(audioProcessor, "wave_shaping"),
+            readParameter(audioProcessor, "osc_balance"));
+    }
+    else if (pageNames[activePage] == "FILTER")
+    {
+        const auto cardY = (float) (top + cellH * 2 + 8);
+        const auto cardH = designHeight - cardY - 30.0f;
+        drawFilterResponsePreview(g, { (float) left, cardY, (float) areaW, cardH },
+            juce::roundToInt(readParameter(audioProcessor, "filter_type")),
+            readParameter(audioProcessor, "filter_cutoff", 1000.0f),
+            readParameter(audioProcessor, "filter_resonance"));
+    }
+    else if (pageNames[activePage] == "MATRIX")
+    {
+        const auto cardY = (float) (top + cellH * 5 + 6);
+        const auto cardH = designHeight - cardY - 24.0f;
+        drawMatrixOverview(g, { (float) left, cardY, (float) areaW, cardH }, audioProcessor);
+    }
+    else if (pageNames[activePage] == "AFTERMATH")
+    {
+        const auto cardY = (float) (top + cellH * 5 + 6);
+        const auto cardH = designHeight - cardY - 24.0f;
+        drawFxOverview(g, { (float) left, cardY, (float) areaW, cardH }, audioProcessor);
     }
 }
 
