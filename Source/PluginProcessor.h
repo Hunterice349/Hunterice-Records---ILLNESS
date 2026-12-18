@@ -124,6 +124,7 @@ private:
     std::array<float, 2> lfoDelayElapsed { 0.0f, 0.0f };
     std::array<float, 2> lfoRandomValue { 0.0f, 0.0f };
     std::array<juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear>, 2> lfoRateSmoothers;
+    std::array<juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear>, 2> lfoSyncSmoothers;
     std::array<juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear>, 2> lfoWaveformSmoothers;
     std::array<juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear>, 2> lfoAmountSmoothers;
     std::array<juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear>, 2> lfoRandomnessSmoothers;
