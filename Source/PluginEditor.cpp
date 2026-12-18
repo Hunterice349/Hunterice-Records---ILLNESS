@@ -900,8 +900,13 @@ void IllnessAudioProcessorEditor::resized()
         if (control->isChoice)
             control->combo.setBounds(x + px(12.0f), y + px(34.0f), cellW - px(24.0f), px(34.0f));
         else
+        {
             control->slider.setBounds(x + px(8.0f), y + px(22.0f),
                                       cellW - px(16.0f), cellH - px(26.0f));
+            // Keep the editable numeric value field proportional to the editor.
+            control->slider.setTextBoxStyle(juce::Slider::TextBoxBelow, false,
+                                            px(82.0f), px(20.0f));
+        }
         ++index;
     }
 }
