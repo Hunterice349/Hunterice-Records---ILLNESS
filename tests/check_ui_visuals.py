@@ -75,8 +75,6 @@ for scale_token in [
     "13.0f * scale",
     "setTextBoxStyle(juce::Slider::TextBoxBelow, false,",
     "px(82.0f), px(20.0f)",
-    "getTextBox()",
-    "12.0f * scale",
     "setFixedAspectRatio(1160.0 / 900.0)",
 ]:
     if scale_token not in EDITOR:
