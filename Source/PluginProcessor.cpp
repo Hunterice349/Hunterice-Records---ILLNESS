@@ -842,6 +842,11 @@ void IllnessAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock
 
 void IllnessAudioProcessor::releaseResources()
 {
+    // A stopped/released device must not retain the last block's MATRIX values.
+    for (auto& modulation : matrixOscillatorModulation)
+        modulation.store(0.0f, std::memory_order_relaxed);
+    matrixAmpEnvelope.reset();
+    filterEnvelope.reset();
     for (auto& activeFilter : filters)
         activeFilter.reset();
     aftermathReverb.reset();
@@ -880,6 +885,9 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
         synthesiser.allNotesOff(0, false);
         filterEnvelope.reset();
         matrixAmpEnvelope.reset();
+        // Do not carry stale oscillator routing into the next valid host block.
+        for (auto& modulation : matrixOscillatorModulation)
+            modulation.store(0.0f, std::memory_order_relaxed);
         heldMidiNotes = {};
         sustainedMidiNotes = {};
         sustainPedalDown = {};
