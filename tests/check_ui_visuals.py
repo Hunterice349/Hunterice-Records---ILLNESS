@@ -44,6 +44,9 @@ if "MODEL PREVIEW, NOT AN AUDIO METER" not in EDITOR and "MODEL PREVIEW" not in 
 for lfo_control in ["_amount", "_randomness", "_phase", "_rate", "_sync"]:
     if f'"{lfo_control}"' not in EDITOR or f'"{lfo_control}"' not in PROCESSOR:
         fail(f"LFO dashboard or DSP is missing dynamic control mapping: {lfo_control}")
+if "filter_env_depth" not in EDITOR or "safeDepth" not in EDITOR:
+    fail("FILTER ENV preview must reflect the filter envelope depth control")
+
 if "DEPTH " not in EDITOR or "RANDOM " not in EDITOR or "MODEL PREVIEW" not in EDITOR:
     fail("LFO dashboard must disclose depth, randomness and preview-only status")
 
