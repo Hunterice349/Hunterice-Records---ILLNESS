@@ -456,7 +456,7 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
             const auto band = filters[2].processSample(channel, value);
             const auto modeIndex = juce::jlimit(0, 2, (int) std::floor(filterMode));
             const auto modeFraction = filterMode - (float) modeIndex;
-            const auto modeOutputs[4] = { low, high, band, dry - band };
+            const std::array<float, 4> modeOutputs { low, high, band, dry - band };
             value = modeOutputs[modeIndex]
                   + (modeOutputs[modeIndex + 1] - modeOutputs[modeIndex]) * modeFraction;
             buffer.setSample(channel, sample, value * output);
