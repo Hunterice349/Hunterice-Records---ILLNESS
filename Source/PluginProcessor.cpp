@@ -475,6 +475,34 @@ juce::AudioProcessorValueTreeState::ParameterLayout IllnessAudioProcessor::creat
     addFloat("nonlinear_drive", "DEGENERATION", { 0.0f, 1.0f }, 0.0f);
     addFloat("dissociation_fm", "DISSOCIATION", { 0.0f, 1.0f }, 0.0f);
 
+    // AFTERMATH — time, space, and dynamics effects. Neutral defaults preserve the dry synth.
+    addFloat("reverb_room_size", "HAUNTING", { 0.0f, 1.0f }, 0.5f);
+    addFloat("reverb_decay", "ETERNITY", { 0.1f, 0.99f }, 0.5f);
+    addFloat("reverb_damping", "COLDNESS", { 0.0f, 1.0f }, 0.5f);
+    addFloat("reverb_predelay", "DISTANCE", { 0.0f, 250.0f }, 0.0f);
+    addFloat("reverb_wet", "GHOSTS", { 0.0f, 1.0f }, 0.0f);
+    addFloat("delay_feedback", "REPETITION", { 0.0f, 0.95f }, 0.0f);
+    addFloat("delay_time", "AFTERLIFE", { 1.0f, 2000.0f }, 375.0f);
+    addFloat("delay_width", "CONFUSION", { 0.0f, 1.0f }, 0.5f);
+    addFloat("delay_tone", "DECAYING", { 0.0f, 1.0f }, 0.7f);
+    addFloat("delay_wet", "HAUNTED", { 0.0f, 1.0f }, 0.0f);
+    addFloat("distortion_drive", "BRUTALITY", { 0.0f, 1.0f }, 0.0f);
+    p.push_back(std::make_unique<AudioParameterChoice>(ParameterID { "distortion_type", 1 }, "DESTRUCTION",
+        StringArray { "Soft Clip", "Hard Clip", "Fold", "Asymmetric" }, 0));
+    addFloat("distortion_tone", "ROTTEN", { 0.0f, 1.0f }, 0.5f);
+    addFloat("distortion_compression", "COLLAPSE", { 0.0f, 1.0f }, 0.0f);
+    addFloat("distortion_wet", "CONTAMINATION", { 0.0f, 1.0f }, 0.0f);
+    addFloat("chorus_depth", "MUTATION", { 0.0f, 1.0f }, 0.0f);
+    addFloat("chorus_rate", "SHIVER", { 0.05f, 8.0f }, 0.8f);
+    addFloat("chorus_voices", "MULTIPLICATION", { 1.0f, 8.0f, 1.0f }, 2.0f);
+    addFloat("chorus_width", "DISPLACEMENT", { 0.0f, 1.0f }, 0.5f);
+    addFloat("chorus_wet", "DISTORTION OF SELF", { 0.0f, 1.0f }, 0.0f);
+    addFloat("compressor_threshold", "CRUSH", { -60.0f, 0.0f }, 0.0f);
+    addFloat("compressor_ratio", "SUFFOCATION", { 1.0f, 20.0f }, 1.0f);
+    addFloat("compressor_attack", "COLLAPSED", { 0.1f, 100.0f }, 10.0f);
+    addFloat("compressor_release", "RECOVERY", { 10.0f, 1000.0f }, 100.0f);
+    addFloat("compressor_makeup", "PULSE", { 0.0f, 24.0f }, 0.0f);
+
     // Independent FILTER envelope; kept separate from the amplifier ADSR.
     addFloat("filter_attack", "FILTER PANIC", { 0.001f, 5.0f }, 0.02f);
     addFloat("filter_decay", "FILTER DECAY", { 0.001f, 5.0f }, 0.5f);
@@ -563,6 +591,47 @@ void IllnessAudioProcessor::prepareToPlay(double sampleRate, int)
     filterModeBlendSmoother.setCurrentAndTargetValue(parameters.getRawParameterValue("filter_mode_blend")->load());
     filterAggressionSmoother.setCurrentAndTargetValue(parameters.getRawParameterValue("filter_self_osc")->load());
     envelopeCurveSmoother.setCurrentAndTargetValue(parameters.getRawParameterValue("trauma_curve")->load());
+    // Prepare AFTERMATH processors off the audio thread; delay memory is preallocated.
+    const juce::dsp::ProcessSpec fxSpec { sampleRate, 512, (juce::uint32) getTotalNumOutputChannels() };
+    aftermathReverb.setSampleRate(sampleRate);
+    aftermathReverb.reset();
+    aftermathChorus.prepare(fxSpec);
+    aftermathChorus.reset();
+    aftermathCompressor.prepare(fxSpec);
+    aftermathCompressor.reset();
+    const auto delayCapacity = (size_t) juce::jmax(2.0, std::ceil(sampleRate * 2.1));
+    for (auto& channelDelay : aftermathDelayBuffer)
+        channelDelay.assign(delayCapacity, 0.0f);
+    aftermathDelayWritePosition = 0;
+    aftermathDelayToneState = { 0.0f, 0.0f };
+    const auto resetFxSmoother = [sampleRate](auto& smoother, float value)
+    {
+        smoother.reset(sampleRate, 0.02);
+        smoother.setCurrentAndTargetValue(value);
+    };
+    resetFxSmoother(reverbRoomSmoother, parameters.getRawParameterValue("reverb_room_size")->load());
+    resetFxSmoother(reverbDecaySmoother, parameters.getRawParameterValue("reverb_decay")->load());
+    resetFxSmoother(reverbDampingSmoother, parameters.getRawParameterValue("reverb_damping")->load());
+    resetFxSmoother(reverbWetSmoother, parameters.getRawParameterValue("reverb_wet")->load());
+    resetFxSmoother(delayFeedbackSmoother, parameters.getRawParameterValue("delay_feedback")->load());
+    resetFxSmoother(delayTimeSmoother, parameters.getRawParameterValue("delay_time")->load());
+    resetFxSmoother(delayWidthSmoother, parameters.getRawParameterValue("delay_width")->load());
+    resetFxSmoother(delayToneSmoother, parameters.getRawParameterValue("delay_tone")->load());
+    resetFxSmoother(delayWetSmoother, parameters.getRawParameterValue("delay_wet")->load());
+    resetFxSmoother(distortionDriveSmoother, parameters.getRawParameterValue("distortion_drive")->load());
+    resetFxSmoother(distortionToneSmoother, parameters.getRawParameterValue("distortion_tone")->load());
+    resetFxSmoother(distortionCompressionSmoother, parameters.getRawParameterValue("distortion_compression")->load());
+    resetFxSmoother(distortionWetSmoother, parameters.getRawParameterValue("distortion_wet")->load());
+    resetFxSmoother(chorusDepthSmoother, parameters.getRawParameterValue("chorus_depth")->load());
+    resetFxSmoother(chorusRateSmoother, parameters.getRawParameterValue("chorus_rate")->load());
+    resetFxSmoother(chorusWidthSmoother, parameters.getRawParameterValue("chorus_width")->load());
+    resetFxSmoother(chorusWetSmoother, parameters.getRawParameterValue("chorus_wet")->load());
+    resetFxSmoother(compressorThresholdSmoother, parameters.getRawParameterValue("compressor_threshold")->load());
+    resetFxSmoother(compressorRatioSmoother, parameters.getRawParameterValue("compressor_ratio")->load());
+    resetFxSmoother(compressorAttackSmoother, parameters.getRawParameterValue("compressor_attack")->load());
+    resetFxSmoother(compressorReleaseSmoother, parameters.getRawParameterValue("compressor_release")->load());
+    resetFxSmoother(compressorMakeupSmoother, parameters.getRawParameterValue("compressor_makeup")->load());
+
     juce::dsp::ProcessSpec spec { sampleRate, 512, (juce::uint32) getTotalNumOutputChannels() };
     const juce::dsp::StateVariableTPTFilterType types[] = {
         juce::dsp::StateVariableTPTFilterType::lowpass,
@@ -583,6 +652,13 @@ void IllnessAudioProcessor::releaseResources()
 {
     for (auto& activeFilter : filters)
         activeFilter.reset();
+    aftermathReverb.reset();
+    aftermathChorus.reset();
+    aftermathCompressor.reset();
+    for (auto& channelDelay : aftermathDelayBuffer)
+        std::fill(channelDelay.begin(), channelDelay.end(), 0.0f);
+    aftermathDelayToneState = { 0.0f, 0.0f };
+    aftermathDelayWritePosition = 0;
 }
 
 void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
@@ -604,6 +680,29 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
     filterEnvParameters.sustain = juce::jlimit(0.0f, 1.0f, parameters.getRawParameterValue("filter_sustain")->load());
     filterEnvParameters.release = juce::jlimit(0.001f, 10.0f, parameters.getRawParameterValue("filter_release")->load());
     filterEnvelope.setParameters(filterEnvParameters);
+
+    reverbRoomSmoother.setTargetValue(parameters.getRawParameterValue("reverb_room_size")->load());
+    reverbDecaySmoother.setTargetValue(parameters.getRawParameterValue("reverb_decay")->load());
+    reverbDampingSmoother.setTargetValue(parameters.getRawParameterValue("reverb_damping")->load());
+    reverbWetSmoother.setTargetValue(parameters.getRawParameterValue("reverb_wet")->load());
+    delayFeedbackSmoother.setTargetValue(parameters.getRawParameterValue("delay_feedback")->load());
+    delayTimeSmoother.setTargetValue(parameters.getRawParameterValue("delay_time")->load());
+    delayWidthSmoother.setTargetValue(parameters.getRawParameterValue("delay_width")->load());
+    delayToneSmoother.setTargetValue(parameters.getRawParameterValue("delay_tone")->load());
+    delayWetSmoother.setTargetValue(parameters.getRawParameterValue("delay_wet")->load());
+    distortionDriveSmoother.setTargetValue(parameters.getRawParameterValue("distortion_drive")->load());
+    distortionToneSmoother.setTargetValue(parameters.getRawParameterValue("distortion_tone")->load());
+    distortionCompressionSmoother.setTargetValue(parameters.getRawParameterValue("distortion_compression")->load());
+    distortionWetSmoother.setTargetValue(parameters.getRawParameterValue("distortion_wet")->load());
+    chorusDepthSmoother.setTargetValue(parameters.getRawParameterValue("chorus_depth")->load());
+    chorusRateSmoother.setTargetValue(parameters.getRawParameterValue("chorus_rate")->load());
+    chorusWidthSmoother.setTargetValue(parameters.getRawParameterValue("chorus_width")->load());
+    chorusWetSmoother.setTargetValue(parameters.getRawParameterValue("chorus_wet")->load());
+    compressorThresholdSmoother.setTargetValue(parameters.getRawParameterValue("compressor_threshold")->load());
+    compressorRatioSmoother.setTargetValue(parameters.getRawParameterValue("compressor_ratio")->load());
+    compressorAttackSmoother.setTargetValue(parameters.getRawParameterValue("compressor_attack")->load());
+    compressorReleaseSmoother.setTargetValue(parameters.getRawParameterValue("compressor_release")->load());
+    compressorMakeupSmoother.setTargetValue(parameters.getRawParameterValue("compressor_makeup")->load());
 
     filterCutoffSmoother.setTargetValue(parameters.getRawParameterValue("filter_cutoff")->load());
     filterResonanceSmoother.setTargetValue(parameters.getRawParameterValue("filter_resonance")->load());
@@ -788,6 +887,30 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
             lastAppliedResonance = drivenResonance;
         }
 
+        const auto delayFeedback = juce::jlimit(0.0f, 0.95f, delayFeedbackSmoother.getNextValue());
+        const auto delayMs = delayTimeSmoother.getNextValue();
+        const auto delayWidth = delayWidthSmoother.getNextValue();
+        const auto delayTone = delayToneSmoother.getNextValue();
+        const auto delayWet = delayWetSmoother.getNextValue();
+        const auto distortionDrive = distortionDriveSmoother.getNextValue();
+        const auto distortionTone = distortionToneSmoother.getNextValue();
+        const auto distortionCompression = distortionCompressionSmoother.getNextValue();
+        const auto distortionWet = distortionWetSmoother.getNextValue();
+        const auto delaySamples = juce::jlimit<size_t>(1, aftermathDelayBuffer[0].size() - 1,
+            (size_t) std::round((double) delayMs * currentSampleRate / 1000.0));
+        std::array<float, 2> delayRead { 0.0f, 0.0f };
+        for (int channel = 0; channel < juce::jmin(2, buffer.getNumChannels()); ++channel)
+        {
+            const auto readPosition = (aftermathDelayWritePosition + aftermathDelayBuffer[(size_t) channel].size()
+                                       - delaySamples) % aftermathDelayBuffer[(size_t) channel].size();
+            const auto delayed = aftermathDelayBuffer[(size_t) channel][readPosition];
+            const auto toneCoefficient = 0.02f + (1.0f - delayTone) * 0.8f;
+            aftermathDelayToneState[(size_t) channel] += toneCoefficient
+                * (delayed - aftermathDelayToneState[(size_t) channel]);
+            delayRead[(size_t) channel] = aftermathDelayToneState[(size_t) channel];
+        }
+        const auto crossLeft = delayRead[0] * (1.0f - delayWidth) + delayRead[1] * delayWidth;
+        const auto crossRight = delayRead[1] * (1.0f - delayWidth) + delayRead[0] * delayWidth;
         for (int channel = 0; channel < buffer.getNumChannels(); ++channel)
         {
             auto value = buffer.getSample(channel, sample);
@@ -809,9 +932,86 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
                           + (modeOutputs[modeIndex + 1] - modeOutputs[modeIndex]) * modeFraction;
             // OBSTRUCTION blends the selected filter response with its unfiltered input.
             value = dry + (filtered - dry) * modeBlend;
+
+            // Distortion with four selectable transfer curves; zero drive is a true bypass.
+            if (distortionDrive > 0.0001f)
+            {
+                const auto compressed = value / (1.0f + std::abs(value) * distortionCompression * 4.0f);
+                const auto gain = 1.0f + distortionDrive * 18.0f;
+                const auto driven = compressed * gain;
+                const auto type = (int) parameters.getRawParameterValue("distortion_type")->load(std::memory_order_relaxed);
+                float shaped = driven;
+                switch (juce::jlimit(0, 3, type))
+                {
+                    case 0: shaped = std::tanh(driven); break;
+                    case 1: shaped = juce::jlimit(-1.0f, 1.0f, driven); break;
+                    case 2: shaped = std::asin(std::sin(driven)) * (2.0f / juce::MathConstants<float>::pi); break;
+                    case 3: shaped = std::tanh(driven + distortionDrive * 0.35f) - std::tanh(distortionDrive * 0.35f); break;
+                    default: break;
+                }
+                const auto toneCoeff = 0.02f + distortionTone * 0.96f;
+                aftermathDelayToneState[(size_t) juce::jlimit(0, 1, channel)] += toneCoeff
+                    * (shaped - aftermathDelayToneState[(size_t) juce::jlimit(0, 1, channel)]);
+                shaped = aftermathDelayToneState[(size_t) juce::jlimit(0, 1, channel)];
+                value += (shaped - value) * distortionWet;
+            }
+
+            const auto delayed = channel == 0 ? crossLeft : crossRight;
+            const auto delayInput = value;
+            value += delayed * delayWet;
+            if (channel < 2)
+                aftermathDelayBuffer[(size_t) channel][aftermathDelayWritePosition] = delayInput + delayed * delayFeedback;
             buffer.setSample(channel, sample, value * output);
         }
+        aftermathDelayWritePosition = (aftermathDelayWritePosition + 1) % aftermathDelayBuffer[0].size();
     }
+
+    // Stereo modulation, ambience and dynamics run on the completed synth/filter block.
+    const auto room = reverbRoomSmoother.getNextValue();
+    const auto decay = reverbDecaySmoother.getNextValue();
+    const auto damping = reverbDampingSmoother.getNextValue();
+    const auto reverbWet = reverbWetSmoother.getNextValue();
+    juce::Reverb::Parameters reverbParams;
+    reverbParams.roomSize = room;
+    reverbParams.damping = damping;
+    reverbParams.wetLevel = reverbWet;
+    reverbParams.dryLevel = 1.0f - reverbWet;
+    reverbParams.width = 1.0f;
+    reverbParams.freezeMode = 0.0f;
+    aftermathReverb.setParameters(reverbParams);
+    // Map ETERNITY to the reverb's room feedback scale without altering the wet/dry law.
+    reverbParams.roomSize = juce::jlimit(0.0f, 1.0f, room * (0.5f + decay));
+    aftermathReverb.setParameters(reverbParams);
+    if (buffer.getNumChannels() >= 2)
+        aftermathReverb.processStereo(buffer.getWritePointer(0), buffer.getWritePointer(1), buffer.getNumSamples());
+    else if (buffer.getNumChannels() == 1)
+        aftermathReverb.processMono(buffer.getWritePointer(0), buffer.getNumSamples());
+
+    const auto chorusDepth = chorusDepthSmoother.getNextValue();
+    const auto chorusRate = chorusRateSmoother.getNextValue();
+    const auto chorusWidth = chorusWidthSmoother.getNextValue();
+    const auto chorusWet = chorusWetSmoother.getNextValue();
+    aftermathChorus.setRate(juce::jlimit(0.05f, 8.0f, chorusRate));
+    aftermathChorus.setDepth(chorusDepth);
+    aftermathChorus.setCentreDelay(juce::jlimit(1.0f, 100.0f, 7.0f + chorusWidth * 12.0f));
+    aftermathChorus.setFeedback(juce::jlimit(-0.95f, 0.95f, (chorusWidth - 0.5f) * 0.3f));
+    aftermathChorus.setMix(chorusWet);
+    if (chorusWet > 0.0001f)
+    {
+        juce::dsp::AudioBlock<float> fxBlock(buffer);
+        juce::dsp::ProcessContextReplacing<float> fxContext(fxBlock);
+        aftermathChorus.process(fxContext);
+    }
+
+    aftermathCompressor.setThreshold(compressorThresholdSmoother.getNextValue());
+    aftermathCompressor.setRatio(compressorRatioSmoother.getNextValue());
+    aftermathCompressor.setAttack(compressorAttackSmoother.getNextValue());
+    aftermathCompressor.setRelease(compressorReleaseSmoother.getNextValue());
+    const auto makeup = juce::Decibels::decibelsToGain(compressorMakeupSmoother.getNextValue());
+    juce::dsp::AudioBlock<float> compressorBlock(buffer);
+    juce::dsp::ProcessContextReplacing<float> compressorContext(compressorBlock);
+    aftermathCompressor.process(compressorContext);
+    buffer.applyGain(makeup);
 }
 
 juce::AudioProcessorEditor* IllnessAudioProcessor::createEditor()
