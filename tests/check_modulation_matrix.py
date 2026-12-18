@@ -200,6 +200,16 @@ if "lfoDelayElapsed = {};" not in note_on_body:
 if not (note_on_body.find("if (++activeMidiNoteCount == 1)") < note_on_body.find("lfoDelayElapsed = {};")):
     fail("RELAPSE delay reset must occur only inside the first-note transition")
 
+# Host tempo must be finite and bounded before driving tempo-synced LFOs.
+if "std::isfinite(*bpm)" not in PROCESSOR:
+    fail("Tempo-synced LFO must reject non-finite host BPM values")
+if "juce::jlimit(1.0f, 1000.0f, (float) *bpm)" not in PROCESSOR:
+    fail("Tempo-synced LFO host BPM must be bounded")
+if "const auto cyclesPerSecond = sync == 0 ? rate" not in PROCESSOR:
+    fail("LFO sync must retain free-rate mode")
+if "(hostBpm / 60.0f) * syncMultipliers" not in PROCESSOR:
+    fail("Tempo-synced LFO must derive rate from host BPM")
+
 if "std::array<std::atomic<float>, 4> matrixOscillatorModulation" not in HEADER:
     fail("Oscillator modulation bridge is missing")
 if "matrixOscillatorModulation" not in PROCESSOR:
