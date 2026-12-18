@@ -26,6 +26,8 @@ jobs:
         run: python tests/check_aftermath_engine.py
       - name: Host Contract and Effect Tail Regression Audit
         run: python tests/check_host_contract.py
+      - name: Project State and Editor Persistence Audit
+        run: python tests/check_state_contract.py
 
       - name: Windows Installer Safety Regression Audit
         run: python tests/check_installer.py
