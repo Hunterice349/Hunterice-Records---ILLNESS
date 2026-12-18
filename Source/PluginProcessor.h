@@ -71,6 +71,36 @@ private:
     int activeMidiNoteCount = 0;
     float filterFmPhase = 0.0f;
 
+    // AFTERMATH effect processors and preallocated stereo delay memory.
+    juce::Reverb aftermathReverb;
+    juce::dsp::Chorus<float> aftermathChorus;
+    juce::dsp::Compressor<float> aftermathCompressor;
+    std::array<std::vector<float>, 2> aftermathDelayBuffer;
+    std::array<float, 2> aftermathDelayToneState { 0.0f, 0.0f };
+    size_t aftermathDelayWritePosition = 0;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> reverbRoomSmoother;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> reverbDecaySmoother;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> reverbDampingSmoother;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> reverbWetSmoother;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> delayFeedbackSmoother;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> delayTimeSmoother;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> delayWidthSmoother;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> delayToneSmoother;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> delayWetSmoother;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> distortionDriveSmoother;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> distortionToneSmoother;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> distortionCompressionSmoother;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> distortionWetSmoother;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> chorusDepthSmoother;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> chorusRateSmoother;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> chorusWidthSmoother;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> chorusWetSmoother;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> compressorThresholdSmoother;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> compressorRatioSmoother;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> compressorAttackSmoother;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> compressorReleaseSmoother;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> compressorMakeupSmoother;
+
     // Two independent NERVOUS SYSTEM LFOs, routed to filter cutoff and resonance.
     std::array<float, 2> lfoPhase { 0.0f, 0.0f };
     std::array<float, 2> lfoDelayElapsed { 0.0f, 0.0f };
