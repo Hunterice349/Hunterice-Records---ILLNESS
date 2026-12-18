@@ -11,6 +11,7 @@ DefaultDirName={commoncf}\VST3
 DisableDirPage=no
 UsePreviousAppDir=yes
 PrivilegesRequired=admin
+ArchitecturesAllowed=x64
 ArchitecturesInstallIn64BitMode=x64
 OutputDir=..\build\installer-output
 OutputBaseFilename=ILLNESS-Setup-x64
