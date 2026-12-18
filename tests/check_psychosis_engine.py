@@ -37,6 +37,21 @@ for fragment, description in (
 ):
     require(fragment, description)
 
+# The five PSYCHOSIS algorithms are independently addressable from the MATRIX.
+for fragment, description in (
+    ("case 16: matrixRingMod += amount * 0.5f", "MATRIX to ring modulation"),
+    ("case 17: matrixWavefold += amount * 0.5f", "MATRIX to wavefolding"),
+    ("case 18: matrixRandomPitch += amount * 0.5f", "MATRIX to random pitch"),
+    ("case 19: matrixNonlinearDrive += amount * 0.5f", "MATRIX to nonlinear drive"),
+    ("case 20: matrixDissociationFm += amount * 0.5f", "MATRIX to independent FM"),
+    ("matrixRingModSmoother.getNextValue()", "smoothed ring modulation routing"),
+    ("matrixWavefoldSmoother.getNextValue()", "smoothed wavefold routing"),
+    ("matrixRandomPitchSmoother.getNextValue()", "smoothed random pitch routing"),
+    ("matrixNonlinearDriveSmoother.getNextValue()", "smoothed nonlinear drive routing"),
+    ("matrixDissociationFmSmoother.getNextValue()", "smoothed independent FM routing"),
+):
+    require(fragment, description)
+
 # The blocker is reset for a reused voice and runs before the amp envelope.
 require("dcBlockerInput = 0.0f;", "DC blocker input reset on note start")
 require("dcBlockerOutput = 0.0f;", "DC blocker output reset on note start")
