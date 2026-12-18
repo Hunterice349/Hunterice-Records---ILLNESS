@@ -277,22 +277,27 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
     const auto drive = parameters.getRawParameterValue("filter_drive")->load();
     const auto output = parameters.getRawParameterValue("master_output")->load();
     const auto mode = juce::jlimit(0, 3, juce::roundToInt(parameters.getRawParameterValue("filter_type")->load()));
+    // JUCE's TPT state-variable filter exposes LP, HP and BP only.
+    // Build a notch response as input minus the band-pass component.
+    const auto notchMode = (mode == 3);
     const juce::dsp::StateVariableTPTFilterType types[] = {
         juce::dsp::StateVariableTPTFilterType::lowpass,
         juce::dsp::StateVariableTPTFilterType::highpass,
-        juce::dsp::StateVariableTPTFilterType::bandpass,
-        juce::dsp::StateVariableTPTFilterType::notch
+        juce::dsp::StateVariableTPTFilterType::bandpass
     };
     filter.setCutoffFrequency(juce::jlimit(20.0f, (float) currentSampleRate * 0.45f, cutoff));
     filter.setResonance(juce::jlimit(0.1f, 1.0f, resonance));
-    filter.setType(types[mode]);
+    filter.setType(types[notchMode ? 2 : mode]);
 
     for (int channel = 0; channel < buffer.getNumChannels(); ++channel)
         for (int sample = 0; sample < buffer.getNumSamples(); ++sample)
         {
             auto value = buffer.getSample(channel, sample);
             value = std::tanh(value * (1.0f + drive * 12.0f));
+            const auto dry = value;
             value = filter.processSample(channel, value);
+            if (notchMode)
+                value = dry - value;
             buffer.setSample(channel, sample, value * output);
         }
 }
