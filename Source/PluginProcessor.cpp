@@ -627,7 +627,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout IllnessAudioProcessor::creat
     const StringArray matrixSources { "Off", "LFO 1", "LFO 2", "AMP ENV", "FILTER ENV", "PARANOIA", "INSTABILITY" };
     const StringArray matrixDestinations { "Off", "GAS / Cutoff", "HALLUCINATION / Resonance",
         "SUFFOCATION / Filter Drive", "CHOKING / Filter Env", "PRESSURE / Filter FM",
-        "OBSTRUCTION / Mode Blend", "AGGRESSION / Self Osc" };
+        "OBSTRUCTION / Mode Blend", "AGGRESSION / Self Osc", "REPETITION / Delay Feedback",
+        "HAUNTED / Delay Wet", "BRUTALITY / Distortion Drive", "CONTAMINATION / Distortion Wet" };
     for (int slot = 1; slot <= 8; ++slot)
     {
         const auto suffix = String(slot);
@@ -1168,6 +1169,10 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
         float matrixFmAmount = 0.0f;
         float matrixModeBlend = 0.0f;
         float matrixAggression = 0.0f;
+        float matrixDelayFeedback = 0.0f;
+        float matrixDelayWet = 0.0f;
+        float matrixDistortionDrive = 0.0f;
+        float matrixDistortionWet = 0.0f;
         for (int slot = 0; slot < 8; ++slot)
         {
             const auto source = (int) matrixSourceParams[(size_t) slot]->load(std::memory_order_relaxed);
@@ -1194,6 +1199,10 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
                 case 5: matrixFmAmount += modulation; break;
                 case 6: matrixModeBlend += modulation; break;
                 case 7: matrixAggression += modulation; break;
+                case 8: matrixDelayFeedback += modulation * 0.95f; break;
+                case 9: matrixDelayWet += modulation; break;
+                case 10: matrixDistortionDrive += modulation; break;
+                case 11: matrixDistortionWet += modulation; break;
                 default: break;
             }
         }
@@ -1221,15 +1230,19 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
             lastAppliedResonance = drivenResonance;
         }
 
-        const auto delayFeedback = juce::jlimit(0.0f, 0.95f, delayFeedbackSmoother.getNextValue());
+        const auto delayFeedback = juce::jlimit(0.0f, 0.95f,
+            delayFeedbackSmoother.getNextValue() + matrixDelayFeedback);
         const auto delayMs = delayTimeSmoother.getNextValue();
         const auto delayWidth = delayWidthSmoother.getNextValue();
         const auto delayTone = delayToneSmoother.getNextValue();
-        const auto delayWet = delayWetSmoother.getNextValue();
-        const auto distortionDrive = distortionDriveSmoother.getNextValue();
+        const auto delayWet = juce::jlimit(0.0f, 1.0f,
+            delayWetSmoother.getNextValue() + matrixDelayWet);
+        const auto distortionDrive = juce::jlimit(0.0f, 1.0f,
+            distortionDriveSmoother.getNextValue() + matrixDistortionDrive);
         const auto distortionTone = distortionToneSmoother.getNextValue();
         const auto distortionCompression = distortionCompressionSmoother.getNextValue();
-        const auto distortionWet = distortionWetSmoother.getNextValue();
+        const auto distortionWet = juce::jlimit(0.0f, 1.0f,
+            distortionWetSmoother.getNextValue() + matrixDistortionWet);
         const auto delaySamples = juce::jlimit<size_t>(1, aftermathDelayBuffer[0].size() - 1,
             (size_t) std::round((double) delayMs * currentSampleRate / 1000.0));
         std::array<float, 2> delayRead { 0.0f, 0.0f };
