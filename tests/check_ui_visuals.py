@@ -85,6 +85,11 @@ for scale_token in [
 if "SliderAttachment" not in EDITOR or "ComboBoxAttachment" not in EDITOR:
     fail("Every editable control type must remain connected to APVTS")
 
+if "text.trim().replace(",", ".")" not in EDITOR:
+    fail("Editable parameter values must accept decimal commas as well as decimal points")
+if "valueFromTextFunction" not in EDITOR or "textFromValueFunction" not in EDITOR:
+    fail("Editable numeric controls must retain bidirectional value text conversion")
+
 # Verify every statically declared editor control resolves to a registered DSP parameter.
 # LFO and MATRIX controls are generated from indexed IDs and are audited separately.
 static_control_ids = re.findall(r'add(?:Slider|Choice)\("[^"]+",\s*"([^"]+)"\s*,', EDITOR)
