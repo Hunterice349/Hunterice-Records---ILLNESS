@@ -86,7 +86,7 @@ if "SliderAttachment" not in EDITOR or "ComboBoxAttachment" not in EDITOR:
 
 # Verify every statically declared editor control resolves to a registered DSP parameter.
 # LFO and MATRIX controls are generated from indexed IDs and are audited separately.
-static_control_ids = re.findall(r'add(?:Slider|Choice)\("[^"]+",\s*"([^"]+)"', EDITOR)
+static_control_ids = re.findall(r'add(?:Slider|Choice)\\("[^"]+",\\s*"([^"]+)"\\s*,', EDITOR)
 for control_id in static_control_ids:
     if f'"{control_id}"' not in PROCESSOR:
         fail(f"Editor control has no matching processor parameter: {control_id}")
