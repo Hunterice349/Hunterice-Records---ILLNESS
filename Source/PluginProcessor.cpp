@@ -109,6 +109,8 @@ public:
     {
         noteFrequency = (float) juce::MidiMessage::getMidiNoteInHertz(midiNote);
         pitchBendSemitones = 0.0f;
+        pitchBendSmoother.reset(getSampleRate(), 0.01);
+        pitchBendSmoother.setCurrentAndTargetValue(0.0f);
         noteVelocity = velocity;
         for (auto& p : phase1) p = random.nextFloat();
         for (auto& p : phase2) p = random.nextFloat();
@@ -136,6 +138,7 @@ public:
         // Standard two-semitone bend range; no parameter IDs or automation are changed.
         const auto normalized = ((float) newPitchWheelValue - 8192.0f) / 8192.0f;
         pitchBendSemitones = juce::jlimit(-2.0f, 2.0f, normalized * 2.0f);
+        pitchBendSmoother.setTargetValue(pitchBendSemitones);
     }
 
     void controllerMoved(int, int) override {}
@@ -164,6 +167,8 @@ public:
             // Keep analog drift speed consistent at every host sample rate (0.25 Hz).\n            driftPhase += (twoPi * 0.25f) / (float) getSampleRate();
             if (driftPhase >= twoPi) driftPhase -= twoPi;
             const auto pitchDrift = 1.0f + std::sin(driftPhase) * driftAmount * 0.0015f;
+            const auto bend = pitchBendSmoother.getNextValue();
+            const auto bentNoteFrequency = noteFrequency * std::pow(2.0f, bend / 12.0f);
             float sumA = 0.0f;
             float sumB = 0.0f;
             float subSample = 0.0f;
@@ -172,9 +177,8 @@ public:
             {
                 const auto position = count == 1 ? 0.0f : (2.0f * (float) u / (float) (count - 1) - 1.0f);
                 const auto spread = std::pow(2.0f, (position * cents * 0.01f) / 12.0f);
-                const auto bentFrequency = noteFrequency * std::pow(2.0f, pitchBendSemitones / 12.0f);
                 const auto baseFrequency = juce::jlimit(5.0f, (float) getSampleRate() * 0.44f,
-                                                         bentFrequency * pitchDrift * spread);
+                                                         bentNoteFrequency * pitchDrift * spread);
                 const auto incA = juce::jlimit(0.000001f, 0.45f, baseFrequency / (float) getSampleRate());
                 const auto incB = juce::jlimit(0.000001f, 0.45f, baseFrequency * 1.003f / (float) getSampleRate());
                 const auto modulator = renderWave(waveB, phase2[(size_t) u], incB);
@@ -192,8 +196,7 @@ public:
             // Keep the sub oscillator independent of the main oscillator phase.
             // Its octave relationship follows the played note while preserving its own phase.
             const auto subFrequency = juce::jlimit(5.0f, (float) getSampleRate() * 0.22f,
-                                                    noteFrequency * std::pow(2.0f, pitchBendSemitones / 12.0f)
-                                                        * pitchDrift * 0.5f);
+                                                    bentNoteFrequency * pitchDrift * 0.5f);
             subPhase += subFrequency / (float) getSampleRate();
             if (subPhase >= 1.0f) subPhase -= 1.0f;
 
@@ -240,6 +243,7 @@ private:
     float noteFrequency = 110.0f;
     float noteVelocity = 0.0f;
     float pitchBendSemitones = 0.0f;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> pitchBendSmoother;
     float driftPhase = 0.0f;
     float subPhase = 0.0f;
 };
