@@ -465,7 +465,22 @@ juce::AudioProcessorValueTreeState::ParameterLayout IllnessAudioProcessor::creat
             unit = "deg";
         else if (id == "compressor_threshold" || id == "compressor_makeup")
             unit = "dB";
-        else if (range.start == 0.0f && range.end == 1.0f)
+        else if (id == "illness_level" || id == "osc2_level" || id == "osc_balance"
+                 || id == "wave_shaping" || id == "fm_amount" || id == "sub_level"
+                 || id == "noise_level" || id == "analog_drift" || id == "filter_resonance"
+                 || id == "filter_drive" || id == "filter_env_depth" || id == "filter_fm_amount"
+                 || id == "filter_mode_blend" || id == "filter_self_osc" || id == "amp_sustain"
+                 || id == "trauma_curve" || id == "ring_mod_amount" || id == "wavefold_amount"
+                 || id == "random_pitch_amount" || id == "nonlinear_drive" || id == "dissociation_fm"
+                 || id == "reverb_room_size" || id == "reverb_decay" || id == "reverb_damping"
+                 || id == "reverb_wet" || id == "delay_feedback" || id == "delay_width"
+                 || id == "delay_tone" || id == "delay_wet" || id == "distortion_drive"
+                 || id == "distortion_tone" || id == "distortion_compression" || id == "distortion_wet"
+                 || id == "chorus_depth" || id == "chorus_width" || id == "chorus_wet"
+                 || id == "filter_sustain" || id == "final_fx_wet" || id == "final_saturation"
+                 || id == "final_soft_clip" || id == "master_output" || id == "master_limiter"
+                 || id == "lfo1_amount" || id == "lfo1_randomness" || id == "lfo1_shape"
+                 || id == "lfo2_amount" || id == "lfo2_randomness" || id == "lfo2_shape")
             unit = "%";
 
         auto attributes = AudioParameterFloatAttributes().withLabel(unit);
@@ -1331,15 +1346,36 @@ juce::AudioProcessorEditor* IllnessAudioProcessor::createEditor()
 void IllnessAudioProcessor::getStateInformation(juce::MemoryBlock& destData)
 {
     auto state = parameters.copyState();
+
+    // Version metadata is additive: the APVTS root and all parameter IDs stay
+    // unchanged, so sessions saved by earlier ILLNESS builds remain readable.
+    state.setProperty("illnessStateVersion", 2, nullptr);
+
     std::unique_ptr<juce::XmlElement> xml(state.createXml());
-    copyXmlToBinary(*xml, destData);
+    if (xml != nullptr)
+        copyXmlToBinary(*xml, destData);
 }
 
 void IllnessAudioProcessor::setStateInformation(const void* data, int sizeInBytes)
 {
+    if (data == nullptr || sizeInBytes <= 0)
+        return;
+
     std::unique_ptr<juce::XmlElement> xml(getXmlFromBinary(data, sizeInBytes));
-    if (xml != nullptr && xml->hasTagName(parameters.state.getType()))
-        parameters.replaceState(juce::ValueTree::fromXml(*xml));
+    if (xml == nullptr || !xml->hasTagName(parameters.state.getType()))
+        return;
+
+    auto restoredState = juce::ValueTree::fromXml(*xml);
+    if (!restoredState.isValid() || restoredState.getType() != parameters.state.getType())
+        return;
+
+    // Legacy states have no version property; their original parameter tree is
+    // intentionally accepted without rewriting or renaming any parameter IDs.
+    const auto storedVersion = (int) restoredState.getProperty("illnessStateVersion", 1);
+    if (storedVersion < 1)
+        return;
+
+    parameters.replaceState(restoredState);
 }
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()
