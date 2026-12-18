@@ -361,6 +361,11 @@ juce::AudioProcessorValueTreeState::ParameterLayout IllnessAudioProcessor::creat
     addFloat("amp_decay", "DECAY OF FLESH", { 0.001f, 5.0f }, 0.4f);
     addFloat("amp_sustain", "DESPAIR", { 0.0f, 1.0f }, 0.7f);
     addFloat("amp_release", "DEATH WISH", { 0.001f, 10.0f }, 0.6f);
+    // Independent FILTER envelope; kept separate from the amplifier ADSR.
+    addFloat("filter_attack", "FILTER PANIC", { 0.001f, 5.0f }, 0.02f);
+    addFloat("filter_decay", "FILTER DECAY", { 0.001f, 5.0f }, 0.5f);
+    addFloat("filter_sustain", "FILTER SUSTAIN", { 0.0f, 1.0f }, 0.0f);
+    addFloat("filter_release", "FILTER RELEASE", { 0.001f, 10.0f }, 0.4f);
     addFloat("master_output", "DEVOUR", { 0.0f, 1.0f }, 0.8f);
     return { p.begin(), p.end() };
 }
@@ -380,6 +385,12 @@ void IllnessAudioProcessor::prepareToPlay(double sampleRate, int)
     filterModeBlendSmoother.reset(sampleRate, 0.02);
     filterAggressionSmoother.reset(sampleRate, 0.02);
     filterEnvelope.setSampleRate(sampleRate);
+    juce::ADSR::Parameters initialFilterEnvelope;
+    initialFilterEnvelope.attack = parameters.getRawParameterValue("filter_attack")->load();
+    initialFilterEnvelope.decay = parameters.getRawParameterValue("filter_decay")->load();
+    initialFilterEnvelope.sustain = parameters.getRawParameterValue("filter_sustain")->load();
+    initialFilterEnvelope.release = parameters.getRawParameterValue("filter_release")->load();
+    filterEnvelope.setParameters(initialFilterEnvelope);
     filterEnvelope.reset();
     heldMidiNotes = {};
     activeMidiNoteCount = 0;
@@ -430,57 +441,16 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
 
     buffer.clear();
 
-    // Update the shared filter-envelope gate from MIDI note transitions.
-    // Per-channel note tracking prevents one released note from closing the envelope
-    // while other notes remain held.
-    for (const auto metadata : midi)
-    {
-        const auto message = metadata.getMessage();
-        if (message.isNoteOn())
-        {
-            const int channel = juce::jlimit(1, 16, message.getChannel()) - 1;
-            const int note = juce::jlimit(0, 127, message.getNoteNumber());
-            if (!heldMidiNotes[(size_t) channel][(size_t) note])
-            {
-                heldMidiNotes[(size_t) channel][(size_t) note] = true;
-                if (++activeMidiNoteCount == 1)
-                    filterEnvelope.noteOn();
-            }
-        }
-        else if (message.isNoteOff() || (message.isNoteOn() && message.getVelocity() <= 0.0f))
-        {
-            const int channel = juce::jlimit(1, 16, message.getChannel()) - 1;
-            const int note = juce::jlimit(0, 127, message.getNoteNumber());
-            if (heldMidiNotes[(size_t) channel][(size_t) note])
-            {
-                heldMidiNotes[(size_t) channel][(size_t) note] = false;
-                activeMidiNoteCount = juce::jmax(0, activeMidiNoteCount - 1);
-                if (activeMidiNoteCount == 0)
-                    filterEnvelope.noteOff();
-            }
-        }
-    }
-
-    // Preserve the most recent pitch-wheel position for voices created later.
-    // Active voices still receive the MIDI event through Synthesiser::renderNextBlock.
-    for (const auto metadata : midi)
-    {
-        const auto message = metadata.getMessage();
-        if (message.isPitchWheel())
-        {
-            const auto normalized = ((float) message.getPitchWheelValue() - 8192.0f) / 8192.0f;
-            currentPitchBendSemitones.store(juce::jlimit(-2.0f, 2.0f, normalized * 2.0f),
-                                            std::memory_order_relaxed);
-        }
-    }
+    // Synthesiser handles MIDI in sample order. The filter envelope below follows
+    // the same event offsets rather than applying the final block state to every sample.
 
     synthesiser.renderNextBlock(buffer, midi, 0, buffer.getNumSamples());
 
     juce::ADSR::Parameters filterEnvParameters;
-    filterEnvParameters.attack = juce::jlimit(0.001f, 5.0f, parameters.getRawParameterValue("amp_attack")->load());
-    filterEnvParameters.decay = juce::jlimit(0.001f, 5.0f, parameters.getRawParameterValue("amp_decay")->load());
-    filterEnvParameters.sustain = juce::jlimit(0.0f, 1.0f, parameters.getRawParameterValue("amp_sustain")->load());
-    filterEnvParameters.release = juce::jlimit(0.001f, 10.0f, parameters.getRawParameterValue("amp_release")->load());
+    filterEnvParameters.attack = juce::jlimit(0.001f, 5.0f, parameters.getRawParameterValue("filter_attack")->load());
+    filterEnvParameters.decay = juce::jlimit(0.001f, 5.0f, parameters.getRawParameterValue("filter_decay")->load());
+    filterEnvParameters.sustain = juce::jlimit(0.0f, 1.0f, parameters.getRawParameterValue("filter_sustain")->load());
+    filterEnvParameters.release = juce::jlimit(0.001f, 10.0f, parameters.getRawParameterValue("filter_release")->load());
     filterEnvelope.setParameters(filterEnvParameters);
 
     filterCutoffSmoother.setTargetValue(parameters.getRawParameterValue("filter_cutoff")->load());
@@ -495,8 +465,42 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
     filterModeBlendSmoother.setTargetValue(parameters.getRawParameterValue("filter_mode_blend")->load());
     filterAggressionSmoother.setTargetValue(parameters.getRawParameterValue("filter_self_osc")->load());
 
+    juce::MidiBuffer::Iterator midiIterator(midi);
+    juce::MidiMessage nextMidiMessage;
+    int nextMidiSample = 0;
+    bool hasNextMidiEvent = midiIterator.getNextEvent(nextMidiMessage, nextMidiSample);
+
     for (int sample = 0; sample < buffer.getNumSamples(); ++sample)
     {
+        // Apply every MIDI note transition at its exact sample offset.
+        while (hasNextMidiEvent && nextMidiSample <= sample)
+        {
+            if (nextMidiMessage.isNoteOn())
+            {
+                const int channel = juce::jlimit(1, 16, nextMidiMessage.getChannel()) - 1;
+                const int note = juce::jlimit(0, 127, nextMidiMessage.getNoteNumber());
+                if (!heldMidiNotes[(size_t) channel][(size_t) note])
+                {
+                    heldMidiNotes[(size_t) channel][(size_t) note] = true;
+                    if (++activeMidiNoteCount == 1)
+                        filterEnvelope.noteOn();
+                }
+            }
+            else if (nextMidiMessage.isNoteOff())
+            {
+                const int channel = juce::jlimit(1, 16, nextMidiMessage.getChannel()) - 1;
+                const int note = juce::jlimit(0, 127, nextMidiMessage.getNoteNumber());
+                if (heldMidiNotes[(size_t) channel][(size_t) note])
+                {
+                    heldMidiNotes[(size_t) channel][(size_t) note] = false;
+                    activeMidiNoteCount = juce::jmax(0, activeMidiNoteCount - 1);
+                    if (activeMidiNoteCount == 0)
+                        filterEnvelope.noteOff();
+                }
+            }
+            hasNextMidiEvent = midiIterator.getNextEvent(nextMidiMessage, nextMidiSample);
+        }
+
         const auto cutoff = juce::jlimit(20.0f, (float) currentSampleRate * 0.45f,
                                          filterCutoffSmoother.getNextValue());
         const auto resonance = juce::jlimit(0.1f, 1.0f, filterResonanceSmoother.getNextValue());
