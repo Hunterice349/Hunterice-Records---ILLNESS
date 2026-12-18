@@ -197,6 +197,9 @@ public:
         if (!isVoiceActive())
             return;
 
+        // Recalculate the blocker coefficient per render call so changing the host
+        // sample rate while a voice is active cannot leave stale filter tuning.
+        dcBlockerCoefficient = std::exp(-twoPi * 2.0f / (float) getSampleRate());
         updateEnvelope();
         const auto targetCount = juce::jlimit(1.0f, (float) maxUnisonVoices, voices.get());
         unisonCountSmoother.setTargetValue(targetCount);
@@ -354,8 +357,12 @@ public:
             }
             // A gentle per-voice DC blocker removes offset introduced by asymmetric
             // wavefolding and saturation without materially thinning sub-bass content.
-            const auto dcBlocked = signal - dcBlockerInput + dcBlockerCoefficient * dcBlockerOutput;
-            dcBlockerInput = signal;
+            // Sanitize the input before storing filter history: otherwise a single
+            // non-finite sample could poison the blocker state for the rest of the note.
+            const auto finiteSignal = std::isfinite(signal) ? signal : 0.0f;
+            const auto dcBlocked = finiteSignal - dcBlockerInput
+                                 + dcBlockerCoefficient * dcBlockerOutput;
+            dcBlockerInput = finiteSignal;
             dcBlockerOutput = std::isfinite(dcBlocked) ? dcBlocked : 0.0f;
             signal = dcBlockerOutput;
 
