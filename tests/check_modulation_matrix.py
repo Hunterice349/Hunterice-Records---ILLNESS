@@ -229,6 +229,10 @@ if "waveformLower" not in PROCESSOR or "waveformUpper" not in PROCESSOR or "wave
     fail("LFO waveform changes must interpolate between adjacent shapes")
 if "std::isfinite(*bpm)" not in PROCESSOR:
     fail("Tempo-synced LFO must reject non-finite host BPM values")
+if "float hostBpm = lastKnownHostBpm;" not in PROCESSOR or "lastKnownHostBpm = juce::jlimit(1.0f, 1000.0f, (float) *bpm);" not in PROCESSOR:
+    fail("LFO sync must retain the last valid host tempo during temporary playhead gaps")
+if "float lastKnownHostBpm = 120.0f;" not in HEADER:
+    fail("Last valid host tempo state is missing")
 if "juce::jlimit(1.0f, 1000.0f, (float) *bpm)" not in PROCESSOR:
     fail("Tempo-synced LFO host BPM must be bounded")
 if "lfoSyncSmoothers" not in HEADER:
