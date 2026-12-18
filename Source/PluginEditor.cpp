@@ -220,14 +220,14 @@ namespace
         drawPreviewFrame(g, area, "MATRIX  /  EIGHT ROUTING SLOTS");
         auto inner = area.reduced(14.0f, 32.0f);
         const auto rowH = inner.getHeight() / 8.0f;
+        const juce::StringArray sourceNames { "Off", "LFO 1", "LFO 2", "AMP ENV", "FILTER ENV", "PARANOIA", "INSTABILITY" };
+        const juce::StringArray targetNames { "Off", "GAS / Cutoff", "HALLUCINATION / Resonance",
+            "SUFFOCATION / Filter Drive", "CHOKING / Filter Env", "PRESSURE / Filter FM",
+            "OBSTRUCTION / Mode Blend", "AGGRESSION / Self Osc", "REPETITION / Delay Feedback",
+            "HAUNTED / Delay Wet", "BRUTALITY / Distortion Drive", "CONTAMINATION / Distortion Wet",
+            "FLESH / Pitch", "POSSESSION / Osc Balance", "MALFORMATION / Wave Shape", "MUTILATION / Oscillator FM" };
         for (int slot = 0; slot < 8; ++slot)
         {
-            const juce::StringArray sourceNames { "Off", "LFO 1", "LFO 2", "AMP ENV", "FILTER ENV", "PARANOIA", "INSTABILITY" };
-            const juce::StringArray targetNames { "Off", "GAS / Cutoff", "HALLUCINATION / Resonance",
-                "SUFFOCATION / Filter Drive", "CHOKING / Filter Env", "PRESSURE / Filter FM",
-                "OBSTRUCTION / Mode Blend", "AGGRESSION / Self Osc", "REPETITION / Delay Feedback",
-                "HAUNTED / Delay Wet", "BRUTALITY / Distortion Drive", "CONTAMINATION / Distortion Wet",
-                "FLESH / Pitch", "POSSESSION / Osc Balance", "MALFORMATION / Wave Shape", "MUTILATION / Oscillator FM" };
             const auto source = juce::jlimit(0, sourceNames.size() - 1,
                 juce::roundToInt(readParameter(processor, "matrix" + juce::String(slot + 1) + "_source")));
             const auto target = juce::jlimit(0, targetNames.size() - 1,
@@ -287,6 +287,76 @@ namespace
             g.setFont(juce::Font(juce::FontOptions(10.0f, juce::Font::bold)));
             g.drawFittedText(names[i], juce::Rectangle<int>((int) x + 3, (int) inner.getY() + 8,
                               (int) blockW - 6, 24), juce::Justification::centred, 1);
+        }
+    }
+
+    void drawPsychoOverview(juce::Graphics& g, juce::Rectangle<float> area,
+                            const IllnessAudioProcessor& processor)
+    {
+        drawPreviewFrame(g, area, "PSYCHOSIS ENGINE  /  NONLINEAR MODULATION");
+        const juce::StringArray names { "RING MOD", "WAVEFOLD", "FM", "RANDOM PITCH", "NONLINEAR" };
+        const juce::StringArray ids { "ring_mod_amount", "wavefold_amount", "dissociation_fm",
+                                      "random_pitch_amount", "nonlinear_drive" };
+        const float maxima[] { 1.0f, 1.0f, 1.0f, 24.0f, 1.0f };
+        auto inner = area.reduced(16.0f, 34.0f);
+        const auto gap = 8.0f;
+        const auto blockW = (inner.getWidth() - gap * 4.0f) / 5.0f;
+        for (int i = 0; i < names.size(); ++i)
+        {
+            const auto x = inner.getX() + i * (blockW + gap);
+            const auto raw = readParameter(processor, ids[i]);
+            const auto normalized = juce::jlimit(0.0f, 1.0f, raw / maxima[i]);
+            g.setColour(panelColour.brighter(0.25f));
+            g.fillRoundedRectangle(x, inner.getY() + 4.0f, blockW, inner.getHeight() - 8.0f, 5.0f);
+            g.setColour(accentColour.withAlpha(0.8f));
+            g.drawRoundedRectangle(x, inner.getY() + 4.0f, blockW, inner.getHeight() - 8.0f, 5.0f, 1.0f);
+            g.setColour(accentColour);
+            g.fillRoundedRectangle(x + 7.0f, inner.getBottom() - 18.0f - normalized * (inner.getHeight() - 34.0f),
+                                   blockW - 14.0f, 5.0f + normalized * (inner.getHeight() - 34.0f), 2.0f);
+            g.setColour(textColour);
+            g.setFont(juce::Font(juce::FontOptions(10.0f, juce::Font::bold)));
+            g.drawFittedText(names[i], juce::Rectangle<int>((int) x + 3, (int) inner.getY() + 8,
+                              (int) blockW - 6, 24), juce::Justification::centred, 1);
+            g.setColour(mutedColour);
+            g.setFont(juce::Font(juce::FontOptions(9.0f)));
+            g.drawText(juce::String(raw, 2),
+                       juce::Rectangle<int>((int) x + 3, (int) inner.getBottom() - 18,
+                                            (int) blockW - 6, 14), juce::Justification::centred);
+        }
+    }
+
+    void drawFinalDecayOverview(juce::Graphics& g, juce::Rectangle<float> area,
+                                const IllnessAudioProcessor& processor)
+    {
+        drawPreviewFrame(g, area, "FINAL DECAY  /  MASTER OUTPUT STAGE");
+        const juce::StringArray names { "VOID / WET", "SATURATION", "SOFT CLIP", "OUTPUT", "LIMITER" };
+        const juce::StringArray ids { "final_fx_wet", "final_saturation", "final_soft_clip",
+                                      "master_output", "master_limiter" };
+        auto inner = area.reduced(16.0f, 34.0f);
+        const auto gap = 8.0f;
+        const auto blockW = (inner.getWidth() - gap * 4.0f) / 5.0f;
+        for (int i = 0; i < names.size(); ++i)
+        {
+            const auto x = inner.getX() + i * (blockW + gap);
+            const auto raw = readParameter(processor, ids[i]);
+            const auto normalized = i == 3 ? juce::jlimit(0.0f, 1.0f, raw / 2.0f)
+                                  : juce::jlimit(0.0f, 1.0f, raw);
+            g.setColour(panelColour.brighter(0.25f));
+            g.fillRoundedRectangle(x, inner.getY() + 4.0f, blockW, inner.getHeight() - 8.0f, 5.0f);
+            g.setColour(accentColour.withAlpha(0.8f));
+            g.drawRoundedRectangle(x, inner.getY() + 4.0f, blockW, inner.getHeight() - 8.0f, 5.0f, 1.0f);
+            g.setColour(accentColour);
+            g.fillRoundedRectangle(x + 7.0f, inner.getBottom() - 18.0f - normalized * (inner.getHeight() - 34.0f),
+                                   blockW - 14.0f, 5.0f + normalized * (inner.getHeight() - 34.0f), 2.0f);
+            g.setColour(textColour);
+            g.setFont(juce::Font(juce::FontOptions(10.0f, juce::Font::bold)));
+            g.drawFittedText(names[i], juce::Rectangle<int>((int) x + 3, (int) inner.getY() + 8,
+                              (int) blockW - 6, 24), juce::Justification::centred, 1);
+            g.setColour(mutedColour);
+            g.setFont(juce::Font(juce::FontOptions(9.0f)));
+            const auto display = i == 4 ? juce::String(raw >= 0.5f ? "ON" : "OFF") : juce::String(raw, 2);
+            g.drawText(display, juce::Rectangle<int>((int) x + 3, (int) inner.getBottom() - 18,
+                                                      (int) blockW - 6, 14), juce::Justification::centred);
         }
     }
 }
@@ -712,6 +782,18 @@ void IllnessAudioProcessorEditor::paint(juce::Graphics& g)
         const auto cardY = (float) (top + cellH * 5 + 6);
         const auto cardH = designHeight - cardY - 24.0f;
         drawFxOverview(g, { (float) left, cardY, (float) areaW, cardH }, audioProcessor);
+    }
+    else if (pageNames[activePage] == "MOD")
+    {
+        const auto cardY = (float) (top + cellH * 2 + 8);
+        const auto cardH = designHeight - cardY - 30.0f;
+        drawPsychoOverview(g, { (float) left, cardY, (float) areaW, cardH }, audioProcessor);
+    }
+    else if (pageNames[activePage] == "FINAL DECAY")
+    {
+        const auto cardY = (float) (top + cellH * 2 + 8);
+        const auto cardH = designHeight - cardY - 30.0f;
+        drawFinalDecayOverview(g, { (float) left, cardY, (float) areaW, cardH }, audioProcessor);
     }
 }
 
