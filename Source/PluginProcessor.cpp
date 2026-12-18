@@ -110,15 +110,15 @@ public:
         noteFrequency = (float) juce::MidiMessage::getMidiNoteInHertz(midiNote);
         pitchBendSmoother.reset(getSampleRate(), 0.01);
         pitchBendSmoother.setCurrentAndTargetValue(pitchBendSemitones);
-        initializeSmoother(levelSmoother, level.get());
-        initializeSmoother(detuneSmoother, detune.get());
-        initializeSmoother(osc2LevelSmoother, osc2Level.get());
-        initializeSmoother(balanceSmoother, balance.get());
-        initializeSmoother(shapingSmoother, shaping.get());
-        initializeSmoother(fmSmoother, fm.get());
-        initializeSmoother(subSmoother, sub.get());
-        initializeSmoother(noiseSmoother, noise.get());
-        initializeSmoother(driftSmoother, drift.get());
+        initializeSmoother(levelSmoother, level.get(), getSampleRate());
+        initializeSmoother(detuneSmoother, detune.get(), getSampleRate());
+        initializeSmoother(osc2LevelSmoother, osc2Level.get(), getSampleRate());
+        initializeSmoother(balanceSmoother, balance.get(), getSampleRate());
+        initializeSmoother(shapingSmoother, shaping.get(), getSampleRate());
+        initializeSmoother(fmSmoother, fm.get(), getSampleRate());
+        initializeSmoother(subSmoother, sub.get(), getSampleRate());
+        initializeSmoother(noiseSmoother, noise.get(), getSampleRate());
+        initializeSmoother(driftSmoother, drift.get(), getSampleRate());
         noteVelocity = velocity;
         for (auto& p : phase1) p = random.nextFloat();
         for (auto& p : phase2) p = random.nextFloat();
@@ -243,9 +243,9 @@ private:
     };
 
     static void initializeSmoother(juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear>& smoother,
-                                   float initialValue)
+                                   float initialValue, double sampleRate)
     {
-        smoother.reset(44100.0, 0.01);
+        smoother.reset(sampleRate, 0.01);
         smoother.setCurrentAndTargetValue(initialValue);
     }
 
