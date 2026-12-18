@@ -50,5 +50,11 @@ private:
     int activeMidiNoteCount = 0;
     float filterFmPhase = 0.0f;
 
+    // Two independent NERVOUS SYSTEM LFOs, routed to filter cutoff and resonance.
+    std::array<float, 2> lfoPhase { 0.0f, 0.0f };
+    std::array<float, 2> lfoDelayElapsed { 0.0f, 0.0f };
+    std::array<float, 2> lfoRandomValue { 0.0f, 0.0f };
+    juce::Random lfoRandom;
+
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(IllnessAudioProcessor)
 };
