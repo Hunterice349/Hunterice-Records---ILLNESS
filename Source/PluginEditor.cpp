@@ -260,10 +260,16 @@ void IllnessAudioProcessorEditor::addSlider(const juce::String& page, const juce
     // and APVTS automation remain unchanged.
     juce::String suffix;
     int decimals = 2;
-    if (id == "filter_cutoff" || id == "ring_mod_frequency")
+    if (id == "filter_cutoff")
     {
         suffix = " Hz";
         decimals = 0;
+    }
+    else if (id == "ring_mod_frequency")
+    {
+        // Preserve the low end of the 0.1–2000 Hz carrier range in the display.
+        suffix = " Hz";
+        decimals = 1;
     }
     else if (id == "filter_fm_rate" || id == "chorus_rate"
              || id == "lfo1_rate" || id == "lfo2_rate")
@@ -307,8 +313,8 @@ void IllnessAudioProcessorEditor::addSlider(const juce::String& page, const juce
              || id == "filter_mode_blend" || id == "filter_self_osc" || id == "amp_sustain"
              || id == "trauma_curve" || id == "ring_mod_amount" || id == "wavefold_amount"
              || id == "random_pitch_amount" || id == "nonlinear_drive" || id == "dissociation_fm"
-             || id == "reverb_room_size" || id == "reverb_damping" || id == "reverb_wet"
-             || id == "delay_feedback" || id == "delay_width" || id == "delay_tone"
+             || id == "reverb_room_size" || id == "reverb_decay"
+             || id == "reverb_damping" || id == "reverb_wet" || id == "delay_feedback" || id == "delay_width" || id == "delay_tone"
              || id == "delay_wet" || id == "distortion_drive" || id == "distortion_tone"
              || id == "distortion_compression" || id == "distortion_wet" || id == "chorus_depth"
              || id == "chorus_width" || id == "chorus_wet" || id == "filter_sustain"
