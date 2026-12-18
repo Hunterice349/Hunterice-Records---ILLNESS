@@ -526,7 +526,12 @@ juce::AudioProcessorValueTreeState::ParameterLayout IllnessAudioProcessor::creat
         addFloat("lfo" + suffix + "_phase", "DISORDER " + suffix, { 0.0f, 360.0f }, 0.0f);
     }
 
+    // FINAL DECAY — global post-effects output stage.
+    addFloat("final_fx_wet", "VOID", { 0.0f, 1.0f }, 1.0f);
+    addFloat("final_saturation", "DREADFULNESS", { 0.0f, 1.0f }, 0.0f);
+    addFloat("final_soft_clip", "COLLAPSE", { 0.0f, 1.0f }, 0.0f);
     addFloat("master_output", "DEVOUR", { 0.0f, 1.0f }, 0.8f);
+    addFloat("master_limiter", "DEATH", { 0.0f, 1.0f }, 1.0f);
     return { p.begin(), p.end() };
 }
 
@@ -612,6 +617,7 @@ void IllnessAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock
     for (auto& channelPreDelay : aftermathReverbPreDelayBuffer)
         channelPreDelay.assign((size_t) juce::jmax(2.0, std::ceil(sampleRate * 0.251)), 0.0f);
     aftermathReverbScratch.setSize(getTotalNumOutputChannels(), fxBufferSize, false, true, false);
+    finalDryBuffer.setSize(getTotalNumOutputChannels(), fxBufferSize, false, true, false);
     aftermathReverbPreDelayWritePosition = 0;
     aftermathDelayWritePosition = 0;
     aftermathDelayToneState = { 0.0f, 0.0f };
@@ -676,6 +682,7 @@ void IllnessAudioProcessor::releaseResources()
     for (auto& channelPreDelay : aftermathReverbPreDelayBuffer)
         std::fill(channelPreDelay.begin(), channelPreDelay.end(), 0.0f);
     aftermathReverbScratch.clear();
+    finalDryBuffer.clear();
     aftermathReverbPreDelayWritePosition = 0;
     aftermathDelayToneState = { 0.0f, 0.0f };
     aftermathDistortionToneState = { 0.0f, 0.0f };
@@ -729,6 +736,9 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
     filterResonanceSmoother.setTargetValue(parameters.getRawParameterValue("filter_resonance")->load());
     filterDriveSmoother.setTargetValue(parameters.getRawParameterValue("filter_drive")->load());
     masterOutputSmoother.setTargetValue(parameters.getRawParameterValue("master_output")->load());
+    finalFxWetDrySmoother.setTargetValue(parameters.getRawParameterValue("final_fx_wet")->load());
+    finalSaturationSmoother.setTargetValue(parameters.getRawParameterValue("final_saturation")->load());
+    finalSoftClipSmoother.setTargetValue(parameters.getRawParameterValue("final_soft_clip")->load());
     filterModeSmoother.setTargetValue(
         juce::jlimit(0.0f, 3.0f, parameters.getRawParameterValue("filter_type")->load()));
     filterEnvDepthSmoother.setTargetValue(parameters.getRawParameterValue("filter_env_depth")->load());
@@ -832,7 +842,6 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
                                          filterCutoffSmoother.getNextValue());
         const auto resonance = juce::jlimit(0.1f, 1.0f, filterResonanceSmoother.getNextValue());
         const auto drive = juce::jlimit(0.0f, 1.0f, filterDriveSmoother.getNextValue());
-        const auto output = juce::jlimit(0.0f, 1.0f, masterOutputSmoother.getNextValue());
         const auto filterMode = juce::jlimit(0.0f, 3.0f, filterModeSmoother.getNextValue());
         const auto envDepth = filterEnvDepthSmoother.getNextValue();
         const auto fmAmount = filterFmAmountSmoother.getNextValue();
@@ -954,6 +963,9 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
             // OBSTRUCTION blends the selected filter response with its unfiltered input.
             value = dry + (filtered - dry) * modeBlend;
 
+            // Preserve the post-filter signal for FINAL DECAY global FX wet/dry.
+            finalDryBuffer.setSample(channel, sample, value);
+
             // Distortion with four selectable transfer curves; zero drive is a true bypass.
             if (distortionDrive > 0.0001f)
             {
@@ -983,7 +995,7 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
             value += delayed * delayWet;
             if (channel < 2)
                 aftermathDelayBuffer[(size_t) channel][aftermathDelayWritePosition] = delayInput + delayed * delayFeedback;
-            buffer.setSample(channel, sample, value * output);
+            buffer.setSample(channel, sample, value);
         }
         aftermathDelayWritePosition = (aftermathDelayWritePosition + 1) % aftermathDelayBuffer[0].size();
     }
@@ -1087,6 +1099,50 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
     juce::dsp::ProcessContextReplacing<float> compressorContext(compressorBlock);
     aftermathCompressor.process(compressorContext);
     buffer.applyGain(makeup);
+
+    // FINAL DECAY: blend the complete effect chain against the post-filter dry path,
+    // then apply master saturation, soft clipping, output level and peak limiting.
+    const auto limiterEnabled = parameters.getRawParameterValue("master_limiter")->load(std::memory_order_relaxed) >= 0.5f;
+    const auto releaseCoefficient = std::exp(-1.0f / (0.05f * (float) currentSampleRate));
+    for (int sample = 0; sample < blockSamples; ++sample)
+    {
+        const auto wetMix = finalFxWetDrySmoother.getNextValue();
+        const auto saturation = finalSaturationSmoother.getNextValue();
+        const auto softClip = finalSoftClipSmoother.getNextValue();
+        const auto outputGain = masterOutputSmoother.getNextValue();
+        float peak = 0.0f;
+        for (int channel = 0; channel < buffer.getNumChannels(); ++channel)
+        {
+            const auto dry = finalDryBuffer.getSample(channel, sample);
+            auto value = dry + (buffer.getSample(channel, sample) - dry) * wetMix;
+            if (saturation > 0.0001f)
+            {
+                const auto driveAmount = 1.0f + saturation * 12.0f;
+                const auto saturated = std::atan(value * driveAmount) / std::atan(driveAmount);
+                value += (saturated - value) * saturation;
+            }
+            if (softClip > 0.0001f)
+            {
+                const auto clipped = std::tanh(value * 1.5f) / std::tanh(1.5f);
+                value += (clipped - value) * softClip;
+            }
+            buffer.setSample(channel, sample, value * outputGain);
+            peak = juce::jmax(peak, std::abs(value * outputGain));
+        }
+
+        if (limiterEnabled)
+        {
+            const auto targetGain = peak > 0.98f ? 0.98f / peak : 1.0f;
+            if (targetGain < masterLimiterGain)
+                masterLimiterGain = targetGain;
+            else
+                masterLimiterGain = targetGain + (masterLimiterGain - targetGain) * releaseCoefficient;
+            for (int channel = 0; channel < buffer.getNumChannels(); ++channel)
+                buffer.setSample(channel, sample, buffer.getSample(channel, sample) * masterLimiterGain);
+        }
+        else
+            masterLimiterGain = 1.0f;
+    }
 }
 
 juce::AudioProcessorEditor* IllnessAudioProcessor::createEditor()
