@@ -441,6 +441,17 @@ void IllnessAudioProcessor::prepareToPlay(double sampleRate, int)
             parameters.getRawParameterValue("lfo" + suffix + "_phase")->load()) / 360.0f;
         lfoDelayElapsed[(size_t) lfo] = 0.0f;
         lfoRandomValue[(size_t) lfo] = lfoRandom.nextFloat() * 2.0f - 1.0f;
+        lfoRateSmoothers[(size_t) lfo].reset(sampleRate, 0.02);
+        lfoAmountSmoothers[(size_t) lfo].reset(sampleRate, 0.02);
+        lfoRandomnessSmoothers[(size_t) lfo].reset(sampleRate, 0.02);
+        lfoShapeSmoothers[(size_t) lfo].reset(sampleRate, 0.02);
+        lfoDelaySmoothers[(size_t) lfo].reset(sampleRate, 0.02);
+        const auto suffix = juce::String(lfo + 1);
+        lfoRateSmoothers[(size_t) lfo].setCurrentAndTargetValue(parameters.getRawParameterValue("lfo" + suffix + "_rate")->load());
+        lfoAmountSmoothers[(size_t) lfo].setCurrentAndTargetValue(parameters.getRawParameterValue("lfo" + suffix + "_amount")->load());
+        lfoRandomnessSmoothers[(size_t) lfo].setCurrentAndTargetValue(parameters.getRawParameterValue("lfo" + suffix + "_randomness")->load());
+        lfoShapeSmoothers[(size_t) lfo].setCurrentAndTargetValue(parameters.getRawParameterValue("lfo" + suffix + "_shape")->load());
+        lfoDelaySmoothers[(size_t) lfo].setCurrentAndTargetValue(parameters.getRawParameterValue("lfo" + suffix + "_delay")->load());
     }
     // Initialize from the current APVTS state, including restored project values.
     filterCutoffSmoother.setCurrentAndTargetValue(
@@ -535,6 +546,14 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
         parameters.getRawParameterValue("lfo1_delay"), parameters.getRawParameterValue("lfo2_delay") };
     const std::array<std::atomic<float>*, 2> lfoSyncParams {
         parameters.getRawParameterValue("lfo1_sync"), parameters.getRawParameterValue("lfo2_sync") };
+    for (size_t lfo = 0; lfo < 2; ++lfo)
+    {
+        lfoRateSmoothers[lfo].setTargetValue(lfoRateParams[lfo]->load(std::memory_order_relaxed));
+        lfoAmountSmoothers[lfo].setTargetValue(lfoAmountParams[lfo]->load(std::memory_order_relaxed));
+        lfoRandomnessSmoothers[lfo].setTargetValue(lfoRandomnessParams[lfo]->load(std::memory_order_relaxed));
+        lfoShapeSmoothers[lfo].setTargetValue(lfoShapeParams[lfo]->load(std::memory_order_relaxed));
+        lfoDelaySmoothers[lfo].setTargetValue(lfoDelayParams[lfo]->load(std::memory_order_relaxed));
+    }
 
     float lastAppliedResonance = -1.0f;
     float hostBpm = 120.0f;
@@ -597,12 +616,12 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
         float lfoValues[2] { 0.0f, 0.0f };
         for (int lfo = 0; lfo < 2; ++lfo)
         {
-            const auto rate = lfoRateParams[(size_t) lfo]->load(std::memory_order_relaxed);
-            const auto amount = lfoAmountParams[(size_t) lfo]->load(std::memory_order_relaxed);
-            const auto randomness = lfoRandomnessParams[(size_t) lfo]->load(std::memory_order_relaxed);
+            const auto rate = lfoRateSmoothers[(size_t) lfo].getNextValue();
+            const auto amount = lfoAmountSmoothers[(size_t) lfo].getNextValue();
+            const auto randomness = lfoRandomnessSmoothers[(size_t) lfo].getNextValue();
             const auto waveform = (int) lfoWaveformParams[(size_t) lfo]->load(std::memory_order_relaxed);
-            const auto shape = lfoShapeParams[(size_t) lfo]->load(std::memory_order_relaxed);
-            const auto delay = lfoDelayParams[(size_t) lfo]->load(std::memory_order_relaxed);
+            const auto shape = lfoShapeSmoothers[(size_t) lfo].getNextValue();
+            const auto delay = lfoDelaySmoothers[(size_t) lfo].getNextValue();
             const auto sync = (int) lfoSyncParams[(size_t) lfo]->load(std::memory_order_relaxed);
 
             // Sync divisions use the host tempo; free mode uses the independent Hz control.
