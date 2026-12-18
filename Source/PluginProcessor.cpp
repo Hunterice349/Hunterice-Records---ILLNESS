@@ -598,7 +598,7 @@ void IllnessAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock
     filterAggressionSmoother.setCurrentAndTargetValue(parameters.getRawParameterValue("filter_self_osc")->load());
     envelopeCurveSmoother.setCurrentAndTargetValue(parameters.getRawParameterValue("trauma_curve")->load());
     // Prepare AFTERMATH processors off the audio thread; delay memory is preallocated.
-    const auto fxBufferSize = juce::jmax(512, samplesPerBlock);
+    const auto fxBufferSize = juce::jmax(8192, samplesPerBlock);
     const juce::dsp::ProcessSpec fxSpec { sampleRate, (juce::uint32) fxBufferSize,
         (juce::uint32) getTotalNumOutputChannels() };
     aftermathReverb.setSampleRate(sampleRate);
@@ -780,6 +780,8 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
         parameters.getRawParameterValue("lfo1_shape"), parameters.getRawParameterValue("lfo2_shape") };
     const std::array<std::atomic<float>*, 2> lfoDelayParams {
         parameters.getRawParameterValue("lfo1_delay"), parameters.getRawParameterValue("lfo2_delay") };
+    const std::array<std::atomic<float>*, 2> lfoPhaseParams {
+        parameters.getRawParameterValue("lfo1_phase"), parameters.getRawParameterValue("lfo2_phase") };
     const std::array<std::atomic<float>*, 2> lfoSyncParams {
         parameters.getRawParameterValue("lfo1_sync"), parameters.getRawParameterValue("lfo2_sync") };
     for (size_t lfo = 0; lfo < 2; ++lfo)
@@ -789,7 +791,7 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
         lfoRandomnessSmoothers[lfo].setTargetValue(lfoRandomnessParams[lfo]->load(std::memory_order_relaxed));
         lfoShapeSmoothers[lfo].setTargetValue(lfoShapeParams[lfo]->load(std::memory_order_relaxed));
         lfoDelaySmoothers[lfo].setTargetValue(lfoDelayParams[lfo]->load(std::memory_order_relaxed));
-        lfoPhaseSmoothers[lfo].setTargetValue(parameters.getRawParameterValue("lfo" + juce::String((int) lfo + 1) + "_phase")->load(std::memory_order_relaxed));
+        lfoPhaseSmoothers[lfo].setTargetValue(lfoPhaseParams[lfo]->load(std::memory_order_relaxed));
     }
 
     float lastAppliedResonance = -1.0f;
