@@ -84,8 +84,9 @@ public:
 class FleshVoice final : public juce::SynthesiserVoice
 {
 public:
-    explicit FleshVoice(juce::AudioProcessorValueTreeState& state, std::array<std::atomic<float>, 16>& channelPitchBends)
-        : channelPitchBendValues(channelPitchBends),
+    explicit FleshVoice(juce::AudioProcessorValueTreeState& state, std::array<std::atomic<float>, 16>& channelPitchBends,
+                        std::array<std::atomic<float>, 4>& matrixOscillatorValues)
+        : channelPitchBendValues(channelPitchBends), matrixOscillatorModulation(matrixOscillatorValues),
           level(state, "illness_level"),
           voices(state, "unison_voices"),
           detune(state, "unison_detune"),
@@ -130,6 +131,10 @@ public:
         initializeSmoother(balanceSmoother, balance.get(), getSampleRate());
         initializeSmoother(shapingSmoother, shaping.get(), getSampleRate());
         initializeSmoother(fmSmoother, fm.get(), getSampleRate());
+        initializeSmoother(matrixPitchSmoother, matrixOscillatorModulation[0].load(std::memory_order_relaxed), getSampleRate());
+        initializeSmoother(matrixBalanceSmoother, matrixOscillatorModulation[1].load(std::memory_order_relaxed), getSampleRate());
+        initializeSmoother(matrixShapingSmoother, matrixOscillatorModulation[2].load(std::memory_order_relaxed), getSampleRate());
+        initializeSmoother(matrixFmSmoother, matrixOscillatorModulation[3].load(std::memory_order_relaxed), getSampleRate());
         initializeSmoother(subSmoother, sub.get(), getSampleRate());
         initializeSmoother(noiseSmoother, noise.get(), getSampleRate());
         initializeSmoother(driftSmoother, drift.get(), getSampleRate());
@@ -208,6 +213,10 @@ public:
         randomPitchAmountSmoother.setTargetValue(randomPitchAmount.get());
         nonlinearDriveSmoother.setTargetValue(nonlinearDrive.get());
         dissociationFmSmoother.setTargetValue(dissociationFm.get());
+        matrixPitchSmoother.setTargetValue(matrixOscillatorModulation[0].load(std::memory_order_relaxed));
+        matrixBalanceSmoother.setTargetValue(matrixOscillatorModulation[1].load(std::memory_order_relaxed));
+        matrixShapingSmoother.setTargetValue(matrixOscillatorModulation[2].load(std::memory_order_relaxed));
+        matrixFmSmoother.setTargetValue(matrixOscillatorModulation[3].load(std::memory_order_relaxed));
 
         for (int i = 0; i < numSamples; ++i)
         {
@@ -217,9 +226,9 @@ public:
             const auto driftAmount = driftSmoother.getNextValue();
             const auto cents = detuneSmoother.getNextValue();
             const auto osc2Gain = osc2LevelSmoother.getNextValue();
-            const auto mix = balanceSmoother.getNextValue();
-            const auto shape = shapingSmoother.getNextValue();
-            const auto fmAmount = fmSmoother.getNextValue();
+            const auto mix = juce::jlimit(0.0f, 1.0f, balanceSmoother.getNextValue() + matrixBalanceSmoother.getNextValue());
+            const auto shape = juce::jlimit(0.0f, 1.0f, shapingSmoother.getNextValue() + matrixShapingSmoother.getNextValue());
+            const auto fmAmount = juce::jlimit(0.0f, 1.0f, fmSmoother.getNextValue() + matrixFmSmoother.getNextValue());
             const auto subGain = subSmoother.getNextValue();
             const auto noiseGain = noiseSmoother.getNextValue();
             const auto master = levelSmoother.getNextValue();
@@ -237,7 +246,8 @@ public:
                 randomPitchOffsetSmoother.setTargetValue(randomPitchTarget);
             }
             const auto randomPitch = randomPitchOffsetSmoother.getNextValue();
-            const auto bentNoteFrequency = noteFrequency * std::pow(2.0f, (bend + randomPitch) / 12.0f);
+            const auto matrixPitch = matrixPitchSmoother.getNextValue();
+            const auto bentNoteFrequency = noteFrequency * std::pow(2.0f, (bend + randomPitch + matrixPitch) / 12.0f);
             float sumA = 0.0f;
             float sumB = 0.0f;
             float subSample = 0.0f;
@@ -376,6 +386,7 @@ private:
     }
 
     std::array<std::atomic<float>, 16>& channelPitchBendValues;
+    std::array<std::atomic<float>, 4>& matrixOscillatorModulation;
     int currentMidiChannel = 1;
     Parameter level, voices, detune, waveform1, waveform2, osc2Level, balance;
     Parameter shaping, fm, sub, noise, drift, attack, decay, sustain, release, curve;
@@ -384,6 +395,8 @@ private:
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> levelSmoother, detuneSmoother;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> osc2LevelSmoother, balanceSmoother;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> shapingSmoother, fmSmoother;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> matrixPitchSmoother, matrixBalanceSmoother;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> matrixShapingSmoother, matrixFmSmoother;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> subSmoother, noiseSmoother, driftSmoother;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> waveform1Smoother, waveform2Smoother;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> unisonCountSmoother;
@@ -433,7 +446,7 @@ IllnessAudioProcessor::IllnessAudioProcessor()
     for (auto& bend : channelPitchBendSemitones)
         bend.store(0.0f, std::memory_order_relaxed);
     for (int i = 0; i < 16; ++i)
-        synthesiser.addVoice(new FleshVoice(parameters, channelPitchBendSemitones));
+        synthesiser.addVoice(new FleshVoice(parameters, channelPitchBendSemitones, matrixOscillatorModulation));
     synthesiser.addSound(new IllnessSound());
 }
 
@@ -1175,6 +1188,10 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
         float matrixDelayWet = 0.0f;
         float matrixDistortionDrive = 0.0f;
         float matrixDistortionWet = 0.0f;
+        float matrixOscPitch = 0.0f;
+        float matrixOscBalance = 0.0f;
+        float matrixOscShaping = 0.0f;
+        float matrixOscFm = 0.0f;
         for (int slot = 0; slot < 8; ++slot)
         {
             const auto source = (int) matrixSourceParams[(size_t) slot]->load(std::memory_order_relaxed);
@@ -1211,9 +1228,19 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
                 case 9: matrixDelayWet += modulation; break;
                 case 10: matrixDistortionDrive += modulation; break;
                 case 11: matrixDistortionWet += modulation; break;
+                case 12: matrixOscPitch += modulation * 24.0f; break;
+                case 13: matrixOscBalance += modulation * 0.5f; break;
+                case 14: matrixOscShaping += modulation * 0.5f; break;
+                case 15: matrixOscFm += modulation * 0.5f; break;
                 default: break;
             }
         }
+        // Voice rendering precedes this modulation pass, so oscillator routes are
+        // published for the next block and ramped smoothly inside each active voice.
+        matrixOscillatorModulation[0].store(juce::jlimit(-24.0f, 24.0f, matrixOscPitch), std::memory_order_relaxed);
+        matrixOscillatorModulation[1].store(juce::jlimit(-0.5f, 0.5f, matrixOscBalance), std::memory_order_relaxed);
+        matrixOscillatorModulation[2].store(juce::jlimit(-0.5f, 0.5f, matrixOscShaping), std::memory_order_relaxed);
+        matrixOscillatorModulation[3].store(juce::jlimit(-0.5f, 0.5f, matrixOscFm), std::memory_order_relaxed);
         filterFmPhase += juce::MathConstants<float>::twoPi * fmRate / (float) currentSampleRate;
         if (filterFmPhase >= juce::MathConstants<float>::twoPi)
             filterFmPhase -= juce::MathConstants<float>::twoPi;
