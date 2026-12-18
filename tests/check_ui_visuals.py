@@ -59,6 +59,25 @@ if "const auto column = slot / 4" not in EDITOR or "const auto row = slot % 4" n
 if "SRC " in EDITOR or "DST " in EDITOR:
     fail("MATRIX overview should show readable source and destination names, not numeric indices")
 
+paint_dispatch = [
+    'pageNames[activePage] == "FLESH"', 'pageNames[activePage] == "FILTER"',
+    'pageNames[activePage] == "MOD"', 'pageNames[activePage] == "LFO"',
+    'pageNames[activePage] == "ENV"', 'pageNames[activePage] == "AFTERMATH"',
+    'pageNames[activePage] == "FINAL DECAY"', 'pageNames[activePage] == "MATRIX"',
+]
+for branch in paint_dispatch:
+    if branch not in EDITOR:
+        fail(f"Missing paint dispatch for page: {branch}")
+
+for scale_token in [
+    "g.addTransform(juce::AffineTransform::scale(uiScale))",
+    "const auto px = [scale]",
+    "13.0f * scale",
+    "setFixedAspectRatio(1160.0 / 900.0)",
+]:
+    if scale_token not in EDITOR:
+        fail(f"Editor resize/scale regression: missing {scale_token}")
+
 print("PASS: all editor pages and visual dashboards are present")
 print("PASS: displayed synthesis, filter, modulation, FX and master controls map to processor parameters")
 print("PASS: MATRIX routes use readable names and preview labels avoid claiming audio metering")
