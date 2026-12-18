@@ -99,7 +99,6 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
 
     filter.setCutoffFrequency(juce::jlimit(20.0f, 20000.0f, cutoff));
     filter.setResonance(juce::jlimit(0.1f, 1.0f, resonance));
-    filter.setDrive(1.0f + drive * 20.0f);
     const juce::dsp::StateVariableTPTFilterType types[] = {
         juce::dsp::StateVariableTPTFilterType::lowpass,
         juce::dsp::StateVariableTPTFilterType::highpass,
@@ -124,6 +123,7 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
         const auto sub = std::sin((float) (phase * 0.5)) * subLevel;
         const auto noise = (random.nextFloat() * 2.0f - 1.0f) * noiseLevel;
         auto value = std::tanh((osc + sub + noise) * (1.0f + shape * 12.0f));
+        value = std::tanh(value * (1.0f + drive * 12.0f));
         value = filter.processSample(0, value);
         value *= ampEnvelope.getNextSample() * level * output * 0.25f;
 
