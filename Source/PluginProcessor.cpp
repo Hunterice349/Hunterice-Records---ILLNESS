@@ -241,6 +241,8 @@ public:
             float sumA = 0.0f;
             float sumB = 0.0f;
             float subSample = 0.0f;
+            // Consume this smoother once per audio sample, not once per unison layer.
+            const auto dissociationAmount = dissociationFmSmoother.getNextValue();
 
             float unisonWeightPower = 0.0f;
             for (int u = 0; u < maxUnisonVoices; ++u)
@@ -260,7 +262,6 @@ public:
                 const auto modulatorLower = renderWave(waveBLower, phase2[(size_t) u], incB);
                 const auto modulatorUpper = renderWave(waveBUpper, phase2[(size_t) u], incB);
                 const auto modulator = modulatorLower + (modulatorUpper - modulatorLower) * waveBMix;
-                const auto dissociationAmount = dissociationFmSmoother.getNextValue();
                 const auto modulatedPhase = phase1[(size_t) u]
                     + modulator * (fmAmount * 0.12f + dissociationAmount * 0.3f);
                 const auto waveALower = juce::jlimit(0, 3, (int) std::floor(waveA));
