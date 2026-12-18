@@ -233,6 +233,14 @@ if "juce::jlimit(1.0f, 1000.0f, (float) *bpm)" not in PROCESSOR:
     fail("Tempo-synced LFO host BPM must be bounded")
 if "lfoSyncSmoothers" not in HEADER:
     fail("LFO tempo-sync transition smoother is missing")
+if "hostBpmSmoother" not in HEADER:
+    fail("Host BPM automation smoother is missing")
+if "hostBpmSmoother.setTargetValue(hostBpm)" not in PROCESSOR:
+    fail("Host tempo changes must be smoothed before reaching synced LFOs")
+if "const auto smoothedHostBpm = hostBpmSmoother.getNextValue()" not in PROCESSOR:
+    fail("Smoothed host BPM must be consumed once per audio sample")
+if "(smoothedHostBpm / 60.0f) * multiplier" not in PROCESSOR:
+    fail("Tempo divisions must use the smoothed host BPM")
 if "lfoSyncSmoothers[(size_t) lfo].setCurrentAndTargetValue" not in PROCESSOR:
     fail("LFO sync smoother must initialize from restored APVTS state")
 if "lfoSyncSmoothers[lfo].setTargetValue(juce::jlimit(0.0f, 5.0f," not in PROCESSOR:
