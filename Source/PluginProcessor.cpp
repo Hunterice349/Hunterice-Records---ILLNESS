@@ -123,6 +123,7 @@ public:
         initializeSmoother(driftSmoother, drift.get(), getSampleRate());
         initializeSmoother(waveform1Smoother, waveform1.get(), getSampleRate());
         initializeSmoother(waveform2Smoother, waveform2.get(), getSampleRate());
+        initializeSmoother(unisonCountSmoother, voices.get(), getSampleRate());
         noteVelocity = velocity;
         for (auto& p : phase1) p = random.nextFloat();
         for (auto& p : phase2) p = random.nextFloat();
@@ -162,7 +163,8 @@ public:
             return;
 
         updateEnvelope();
-        const auto count = juce::jlimit(1, maxUnisonVoices, juce::roundToInt(voices.get()));
+        const auto targetCount = juce::jlimit(1.0f, (float) maxUnisonVoices, voices.get());
+        unisonCountSmoother.setTargetValue(targetCount);
         waveform1Smoother.setTargetValue(waveform1.get());
         waveform2Smoother.setTargetValue(waveform2.get());
         levelSmoother.setTargetValue(level.get());
@@ -191,6 +193,7 @@ public:
             const auto master = levelSmoother.getNextValue();
             const auto waveA = waveform1Smoother.getNextValue();
             const auto waveB = waveform2Smoother.getNextValue();
+            const auto count = juce::jlimit(1.0f, (float) maxUnisonVoices, unisonCountSmoother.getNextValue());
             const auto pitchDrift = 1.0f + std::sin(driftPhase) * driftAmount * 0.0015f;
             const auto bend = pitchBendSmoother.getNextValue();
             const auto bentNoteFrequency = noteFrequency * std::pow(2.0f, bend / 12.0f);
@@ -198,9 +201,16 @@ public:
             float sumB = 0.0f;
             float subSample = 0.0f;
 
-            for (int u = 0; u < count; ++u)
+            float unisonWeightPower = 0.0f;
+            for (int u = 0; u < maxUnisonVoices; ++u)
             {
-                const auto position = count == 1 ? 0.0f : (2.0f * (float) u / (float) (count - 1) - 1.0f);
+                // Fractional voice weights fade each unison layer smoothly in/out.
+                const auto voiceWeight = juce::jlimit(0.0f, 1.0f, count - (float) u);
+                if (voiceWeight <= 0.0f)
+                    continue;
+
+                const auto position = count <= 1.0f ? 0.0f
+                    : (2.0f * (float) u / (count - 1.0f) - 1.0f);
                 const auto spread = std::pow(2.0f, (position * cents * 0.01f) / 12.0f);
                 const auto baseFrequency = juce::jlimit(5.0f, (float) getSampleRate() * 0.44f,
                                                          bentNoteFrequency * pitchDrift * spread);
@@ -218,8 +228,9 @@ public:
                 const auto waveAMix = juce::jlimit(0.0f, 1.0f, waveA - (float) waveALower);
                 const auto oscALower = renderWave(waveALower, modulatedPhase, incA);
                 const auto oscAUpper = renderWave(waveAUpper, modulatedPhase, incA);
-                sumA += oscALower + (oscAUpper - oscALower) * waveAMix;
-                sumB += modulator;
+                sumA += (oscALower + (oscAUpper - oscALower) * waveAMix) * voiceWeight;
+                sumB += modulator * voiceWeight;
+                unisonWeightPower += voiceWeight * voiceWeight;
                 phase1[(size_t) u] += incA;
                 phase2[(size_t) u] += incB;
                 if (phase1[(size_t) u] >= 1.0f) phase1[(size_t) u] -= 1.0f;
@@ -228,6 +239,9 @@ public:
                     subSample = std::sin(twoPi * subPhase);
             }
 
+            // Equal-power normalization prevents level jumps while layers fade.
+            const auto norm = 1.0f / std::sqrt(juce::jmax(1.0f, unisonWeightPower));
+
             // Keep the sub oscillator independent of the main oscillator phase.
             // Its octave relationship follows the played note while preserving its own phase.
             const auto subFrequency = juce::jlimit(5.0f, (float) getSampleRate() * 0.22f,
@@ -235,7 +249,6 @@ public:
             subPhase += subFrequency / (float) getSampleRate();
             if (subPhase >= 1.0f) subPhase -= 1.0f;
 
-            const auto norm = 1.0f / std::sqrt((float) count);
             auto signal = sumA * norm * (1.0f - mix) + sumB * norm * osc2Gain * mix;
             signal += subSample * subGain;
             signal += (random.nextFloat() * 2.0f - 1.0f) * noiseGain;
@@ -285,6 +298,7 @@ private:
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> shapingSmoother, fmSmoother;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> subSmoother, noiseSmoother, driftSmoother;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> waveform1Smoother, waveform2Smoother;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> unisonCountSmoother;
     juce::Random random;
     std::array<float, maxUnisonVoices> phase1 {};
     std::array<float, maxUnisonVoices> phase2 {};
