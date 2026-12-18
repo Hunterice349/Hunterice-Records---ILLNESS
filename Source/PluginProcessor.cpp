@@ -688,7 +688,8 @@ void IllnessAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock
     filterFmPhase = 0.0f;
     matrixRandomPhase = 0.0f;
     matrixInstabilityPhase = 0.0f;
-    matrixRandomValues.fill(0.0f);
+    for (auto& randomValue : matrixRandomValues)
+        randomValue = lfoRandom.nextFloat() * 2.0f - 1.0f;
     for (int slot = 0; slot < 8; ++slot)
     {
         const auto suffix = juce::String(slot + 1);
