@@ -83,6 +83,7 @@ public:
         noteVelocity = velocity;
         for (auto& p : phase1) p = random.nextFloat();
         for (auto& p : phase2) p = random.nextFloat();
+        subPhase = random.nextFloat();
         driftPhase = random.nextFloat() * twoPi;
         envelope.setSampleRate(getSampleRate());
         updateEnvelope();
@@ -148,8 +149,15 @@ public:
                 if (phase1[(size_t) u] >= 1.0f) phase1[(size_t) u] -= 1.0f;
                 if (phase2[(size_t) u] >= 1.0f) phase2[(size_t) u] -= 1.0f;
                 if (u == 0)
-                    subSample = std::sin(twoPi * phase1[0] * 0.5f);
+                    subSample = std::sin(twoPi * subPhase);
             }
+
+            // Keep the sub oscillator independent of the main oscillator phase.
+            // Its octave relationship follows the played note while preserving its own phase.
+            const auto subFrequency = juce::jlimit(5.0f, (float) getSampleRate() * 0.22f,
+                                                    noteFrequency * pitchDrift * 0.5f);
+            subPhase += subFrequency / (float) getSampleRate();
+            if (subPhase >= 1.0f) subPhase -= 1.0f;
 
             const auto norm = 1.0f / std::sqrt((float) count);
             auto signal = sumA * norm * (1.0f - mix) + sumB * norm * osc2Gain * mix;
@@ -194,6 +202,7 @@ private:
     float noteFrequency = 110.0f;
     float noteVelocity = 0.0f;
     float driftPhase = 0.0f;
+    float subPhase = 0.0f;
 };
 }
 
@@ -225,7 +234,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout IllnessAudioProcessor::creat
     p.push_back(std::make_unique<AudioParameterChoice>(ParameterID { "waveform2", 1 }, "SECOND FLESH",
         StringArray { "Sine", "Saw", "Square", "Triangle" }, 0));
     addFloat("osc2_level", "SECOND OSCILLATOR", { 0.0f, 1.0f }, 0.35f);
-    addFloat("osc_balance", "POSSESSION", { 0.0f, 1.0f }, 0.0f);
+    addFloat("osc_balance", "POSSESSION", { 0.0f, 1.0f }, 0.5f);
     addFloat("wave_shaping", "MALFORMATION", { 0.0f, 1.0f }, 0.0f);
     addFloat("fm_amount", "MUTILATION", { 0.0f, 1.0f }, 0.0f);
     addFloat("sub_level", "PARASITE", { 0.0f, 1.0f }, 0.0f);
