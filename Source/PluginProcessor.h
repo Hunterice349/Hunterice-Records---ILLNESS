@@ -73,7 +73,9 @@ private:
 
     // AFTERMATH effect processors and preallocated stereo delay memory.
     juce::Reverb aftermathReverb;
-    juce::dsp::Chorus<float> aftermathChorus;
+    std::array<juce::dsp::Chorus<float>, 8> aftermathChorusVoices;
+    juce::AudioBuffer<float> aftermathChorusScratch;
+    juce::AudioBuffer<float> aftermathChorusDry;
     juce::dsp::Compressor<float> aftermathCompressor;
     std::array<std::vector<float>, 2> aftermathDelayBuffer;
     std::array<std::vector<float>, 2> aftermathReverbPreDelayBuffer;
