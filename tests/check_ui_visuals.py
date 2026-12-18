@@ -73,6 +73,8 @@ for scale_token in [
     "g.addTransform(juce::AffineTransform::scale(uiScale))",
     "const auto px = [scale]",
     "13.0f * scale",
+    "setTextBoxStyle(juce::Slider::TextBoxBelow, false,",
+    "px(82.0f), px(20.0f)",
     "setFixedAspectRatio(1160.0 / 900.0)",
 ]:
     if scale_token not in EDITOR:
