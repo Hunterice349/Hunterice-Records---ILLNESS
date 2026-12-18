@@ -32,7 +32,7 @@ public:
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
     juce::Synthesiser synthesiser;
-    std::atomic<float> currentPitchBendSemitones { 0.0f };
+    std::array<std::atomic<float>, 16> channelPitchBendSemitones {};
     std::array<juce::dsp::StateVariableTPTFilter<float>, 3> filters;
     double currentSampleRate = 44100.0;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> filterCutoffSmoother;
