@@ -564,8 +564,7 @@ void IllnessAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock
     for (int lfo = 0; lfo < 2; ++lfo)
     {
         const auto suffix = juce::String(lfo + 1);
-        lfoPhase[(size_t) lfo] = juce::jlimit(0.0f, 360.0f,
-            parameters.getRawParameterValue("lfo" + suffix + "_phase")->load()) / 360.0f;
+        lfoPhase[(size_t) lfo] = 0.0f;
         lfoDelayElapsed[(size_t) lfo] = 0.0f;
         lfoRandomValue[(size_t) lfo] = lfoRandom.nextFloat() * 2.0f - 1.0f;
         lfoRateSmoothers[(size_t) lfo].reset(sampleRate, 0.02);
@@ -573,11 +572,13 @@ void IllnessAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock
         lfoRandomnessSmoothers[(size_t) lfo].reset(sampleRate, 0.02);
         lfoShapeSmoothers[(size_t) lfo].reset(sampleRate, 0.02);
         lfoDelaySmoothers[(size_t) lfo].reset(sampleRate, 0.02);
+        lfoPhaseSmoothers[(size_t) lfo].reset(sampleRate, 0.02);
         lfoRateSmoothers[(size_t) lfo].setCurrentAndTargetValue(parameters.getRawParameterValue("lfo" + suffix + "_rate")->load());
         lfoAmountSmoothers[(size_t) lfo].setCurrentAndTargetValue(parameters.getRawParameterValue("lfo" + suffix + "_amount")->load());
         lfoRandomnessSmoothers[(size_t) lfo].setCurrentAndTargetValue(parameters.getRawParameterValue("lfo" + suffix + "_randomness")->load());
         lfoShapeSmoothers[(size_t) lfo].setCurrentAndTargetValue(parameters.getRawParameterValue("lfo" + suffix + "_shape")->load());
         lfoDelaySmoothers[(size_t) lfo].setCurrentAndTargetValue(parameters.getRawParameterValue("lfo" + suffix + "_delay")->load());
+        lfoPhaseSmoothers[(size_t) lfo].setCurrentAndTargetValue(parameters.getRawParameterValue("lfo" + suffix + "_phase")->load());
     }
     // Initialize from the current APVTS state, including restored project values.
     filterCutoffSmoother.setCurrentAndTargetValue(
@@ -788,6 +789,7 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
         lfoRandomnessSmoothers[lfo].setTargetValue(lfoRandomnessParams[lfo]->load(std::memory_order_relaxed));
         lfoShapeSmoothers[lfo].setTargetValue(lfoShapeParams[lfo]->load(std::memory_order_relaxed));
         lfoDelaySmoothers[lfo].setTargetValue(lfoDelayParams[lfo]->load(std::memory_order_relaxed));
+        lfoPhaseSmoothers[lfo].setTargetValue(parameters.getRawParameterValue("lfo" + juce::String((int) lfo + 1) + "_phase")->load(std::memory_order_relaxed));
     }
 
     float lastAppliedResonance = -1.0f;
@@ -863,13 +865,15 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
             const auto waveform = (int) lfoWaveformParams[(size_t) lfo]->load(std::memory_order_relaxed);
             const auto shape = lfoShapeSmoothers[(size_t) lfo].getNextValue();
             const auto delay = lfoDelaySmoothers[(size_t) lfo].getNextValue();
+            const auto phaseOffset = lfoPhaseSmoothers[(size_t) lfo].getNextValue() / 360.0f;
             const auto sync = (int) lfoSyncParams[(size_t) lfo]->load(std::memory_order_relaxed);
 
             // Sync divisions use the host tempo; free mode uses the independent Hz control.
             constexpr float syncMultipliers[] { 0.0f, 0.25f, 0.5f, 1.0f, 2.0f, 4.0f };
             const auto cyclesPerSecond = sync == 0 ? rate
                 : (hostBpm / 60.0f) * syncMultipliers[juce::jlimit(0, 5, sync)];
-            const auto phase = lfoPhase[(size_t) lfo];
+            auto phase = lfoPhase[(size_t) lfo] + phaseOffset;
+            phase -= std::floor(phase);
             float wave = 0.0f;
             switch (waveform)
             {
@@ -939,7 +943,7 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
             const auto readPosition = (aftermathDelayWritePosition + aftermathDelayBuffer[(size_t) channel].size()
                                        - delaySamples) % aftermathDelayBuffer[(size_t) channel].size();
             const auto delayed = aftermathDelayBuffer[(size_t) channel][readPosition];
-            const auto toneCoefficient = 0.02f + (1.0f - delayTone) * 0.8f;
+            const auto toneCoefficient = 0.02f + delayTone * 0.8f;
             aftermathDelayToneState[(size_t) channel] += toneCoefficient
                 * (delayed - aftermathDelayToneState[(size_t) channel]);
             delayRead[(size_t) channel] = aftermathDelayToneState[(size_t) channel];
