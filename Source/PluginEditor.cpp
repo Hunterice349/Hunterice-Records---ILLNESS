@@ -658,7 +658,10 @@ void IllnessAudioProcessorEditor::addSlider(const juce::String& page, const juce
     };
     control->slider.valueFromTextFunction = [suffix](const juce::String& text)
     {
-        const auto parsed = text.getDoubleValue();
+        // Accept both decimal conventions (e.g. 1.25 and 1,25) while still
+        // allowing the displayed unit suffix to be ignored by JUCE parsing.
+        const auto normalizedText = text.trim().replace(",", ".");
+        const auto parsed = normalizedText.getDoubleValue();
         return suffix == "%" ? parsed * 0.01 : parsed;
     };
     if (id == "master_limiter")
