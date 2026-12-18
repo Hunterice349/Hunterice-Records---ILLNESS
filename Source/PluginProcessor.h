@@ -55,6 +55,11 @@ private:
     std::array<float, 2> lfoPhase { 0.0f, 0.0f };
     std::array<float, 2> lfoDelayElapsed { 0.0f, 0.0f };
     std::array<float, 2> lfoRandomValue { 0.0f, 0.0f };
+    std::array<juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear>, 2> lfoRateSmoothers;
+    std::array<juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear>, 2> lfoAmountSmoothers;
+    std::array<juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear>, 2> lfoRandomnessSmoothers;
+    std::array<juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear>, 2> lfoShapeSmoothers;
+    std::array<juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear>, 2> lfoDelaySmoothers;
     juce::Random lfoRandom;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(IllnessAudioProcessor)
