@@ -176,6 +176,38 @@ for required in (
     if editor_body.count(required) != 1:
         fail(f"MATRIX editor must define each route control once: {required}")
 
+# Verify cached APVTS route pointers are populated during prepareToPlay and
+# consumed in the audio callback; this catches null/stale routing after reloads.
+for required in (
+    'matrixSourceParams[(size_t) slot] = parameters.getRawParameterValue("matrix" + suffix + "_source")',
+    'matrixDestinationParams[(size_t) slot] = parameters.getRawParameterValue("matrix" + suffix + "_destination")',
+    'matrixDepthParams[(size_t) slot] = parameters.getRawParameterValue("matrix" + suffix + "_depth")',
+    'matrixSourceParams[(size_t) slot]->load(std::memory_order_relaxed)',
+    'matrixDestinationParams[(size_t) slot]->load(std::memory_order_relaxed)',
+    'matrixDepthParams[(size_t) slot]->load(std::memory_order_relaxed)',
+):
+    if required not in PROCESSOR:
+        fail(f"Missing cached MATRIX parameter lifecycle: {required}")
+
+# The processor-side AMP envelope must be initialized for each sample rate and
+# reset on prepare; oscillator modulation must not leak across reinitialization.
+for required in (
+    'matrixAmpEnvelope.setSampleRate(sampleRate)',
+    'matrixAmpEnvelope.setParameters(initialAmpEnvelope)',
+    'matrixAmpEnvelope.reset()',
+    'for (auto& modulation : matrixOscillatorModulation)',
+    'modulation.store(0.0f, std::memory_order_relaxed)',
+):
+    if required not in PROCESSOR:
+        fail(f"Missing MATRIX prepare/reset safeguard: {required}")
+
+# MATRIX routing is part of APVTS state, so project save/load must serialize the
+# full tree and replace it on restore without a separate transient-only store.
+if 'auto state = parameters.copyState();' not in PROCESSOR:
+    fail("Project save no longer serializes the complete APVTS state")
+if 'parameters.replaceState(restoredState);' not in PROCESSOR:
+    fail("Project restore no longer restores the complete APVTS state")
+
 print(
     "PASS: MATRIX regression audit — "
     f"{len(processor_sources)-1} sources, "
