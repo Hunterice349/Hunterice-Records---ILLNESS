@@ -66,7 +66,7 @@ public:
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
     std::array<std::atomic<float>, 16> channelPitchBendSemitones {};
-    // Matrix-to-oscillator bridge; updated by the block processor and smoothed per voice.
+    // Matrix-to-voice bridge for oscillator and PSYCHOSIS targets; block-published and voice-smoothed.
     std::array<std::atomic<float>, 9> matrixOscillatorModulation {};
     IllnessPitchBendSynthesiser synthesiser;
     std::array<juce::dsp::StateVariableTPTFilter<float>, 3> filters;
