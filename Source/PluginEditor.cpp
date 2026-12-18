@@ -28,12 +28,19 @@ namespace
     }
 
     void drawLfoPreview(juce::Graphics& g, juce::Rectangle<float> area,
-                        int waveform, float shape, const juce::String& heading)
+                        int waveform, float shape, float amount, float randomness,
+                        float phaseDegrees, float rateHz, int syncMode,
+                        const juce::String& heading)
     {
         drawPreviewFrame(g, area, heading);
         auto graph = area.reduced(16.0f, 34.0f);
         graph.removeFromTop(2.0f);
+        graph.removeFromBottom(15.0f);
         const auto midY = graph.getCentreY();
+        const auto safeAmount = juce::jlimit(0.0f, 1.0f, amount);
+        const auto safeRandomness = juce::jlimit(0.0f, 1.0f, randomness);
+        const auto safeShape = juce::jlimit(0.0f, 1.0f, shape);
+        const auto phaseOffset = phaseDegrees / 360.0f;
         g.setColour(juce::Colour(0xff59434b));
         g.drawHorizontalLine((int) midY, graph.getX(), graph.getRight());
 
@@ -41,26 +48,25 @@ namespace
         for (int i = 0; i <= 160; ++i)
         {
             const auto t = (float) i / 160.0f;
+            auto phase = t + phaseOffset;
+            phase -= std::floor(phase);
+            const auto step = std::floor(phase * 8.0f);
+            const auto noise = std::sin(step * 12.9898f + 78.233f) * 43758.5453f;
+            const auto randomValue = (noise - std::floor(noise)) * 2.0f - 1.0f;
             float value = 0.0f;
             switch (waveform)
             {
-                case 0: value = std::sin(juce::MathConstants<float>::twoPi * t); break;
-                case 1: value = 1.0f - 4.0f * std::abs(t - 0.5f); break;
-                case 2: value = 2.0f * t - 1.0f; break;
-                case 3: value = t < 0.5f ? 1.0f : -1.0f; break;
-                case 4:
-                {
-                    const auto step = std::floor(t * 8.0f);
-                    const auto noise = std::sin(step * 12.9898f + 78.233f) * 43758.5453f;
-                    value = (noise - std::floor(noise)) * 2.0f - 1.0f;
-                    break;
-                }
-                default: value = std::sin(juce::MathConstants<float>::twoPi * t); break;
+                case 1: value = 1.0f - 4.0f * std::abs(phase - 0.5f); break;
+                case 2: value = 2.0f * phase - 1.0f; break;
+                case 3: value = phase < 0.5f ? 1.0f : -1.0f; break;
+                case 4: value = randomValue; break;
+                default: value = std::sin(juce::MathConstants<float>::twoPi * phase); break;
             }
             const auto saturated = std::tanh(value * 9.0f) / std::tanh(9.0f);
-            value += (saturated - value) * juce::jlimit(0.0f, 1.0f, shape);
+            value += (saturated - value) * safeShape;
+            value = value * (1.0f - safeRandomness) + randomValue * safeRandomness;
             const auto x = graph.getX() + t * graph.getWidth();
-            const auto y = midY - value * graph.getHeight() * 0.42f;
+            const auto y = midY - value * graph.getHeight() * 0.42f * safeAmount;
             if (i == 0)
                 path.startNewSubPath(x, y);
             else
@@ -68,6 +74,15 @@ namespace
         }
         g.setColour(accentColour);
         g.strokePath(path, juce::PathStrokeType(2.0f));
+        const juce::StringArray syncNames { "FREE", "1/1", "1/2", "1/4", "1/8", "1/16" };
+        const auto safeSync = juce::jlimit(0, syncNames.size() - 1, syncMode);
+        g.setColour(mutedColour);
+        g.setFont(juce::Font(juce::FontOptions(9.0f)));
+        g.drawText("DEPTH " + juce::String(safeAmount * 100.0f, 0) + "%   RANDOM "
+                       + juce::String(safeRandomness * 100.0f, 0) + "%   "
+                       + juce::String(rateHz, 2) + " Hz / " + syncNames[safeSync]
+                       + "   •   MODEL PREVIEW",
+                   area.reduced(12.0f).removeFromBottom(14.0f), juce::Justification::centredRight);
     }
 
     void drawEnvelopePreview(juce::Graphics& g, juce::Rectangle<float> area,
@@ -730,7 +745,13 @@ void IllnessAudioProcessorEditor::paint(juce::Graphics& g)
             const auto x = (float) left + (float) (lfo - 1) * (cardW + 16.0f);
             const auto waveform = juce::roundToInt(readParameter(audioProcessor, "lfo" + suffix + "_waveform"));
             const auto shape = readParameter(audioProcessor, "lfo" + suffix + "_shape");
-            drawLfoPreview(g, { x, cardY, cardW, cardH }, waveform, shape, "NERVOUS SYSTEM  /  LFO " + suffix);
+            const auto amount = readParameter(audioProcessor, "lfo" + suffix + "_amount");
+            const auto randomness = readParameter(audioProcessor, "lfo" + suffix + "_randomness");
+            const auto phase = readParameter(audioProcessor, "lfo" + suffix + "_phase");
+            const auto rate = readParameter(audioProcessor, "lfo" + suffix + "_rate");
+            const auto sync = juce::roundToInt(readParameter(audioProcessor, "lfo" + suffix + "_sync"));
+            drawLfoPreview(g, { x, cardY, cardW, cardH }, waveform, shape, amount,
+                randomness, phase, rate, sync, "NERVOUS SYSTEM  /  LFO " + suffix);
         }
     }
     else if (pageNames[activePage] == "ENV")
