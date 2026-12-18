@@ -1,6 +1,26 @@
 #pragma once
 #include <JuceHeader.h>
 #include <array>
+#include <atomic>
+
+class IllnessPitchBendSynthesiser final : public juce::Synthesiser
+{
+public:
+    explicit IllnessPitchBendSynthesiser(std::array<std::atomic<float>, 16>& channelBends) noexcept
+        : channelPitchBends(channelBends) {}
+
+    void handlePitchWheel(int midiChannel, int wheelValue) override
+    {
+        const auto channel = juce::jlimit(1, 16, midiChannel) - 1;
+        const auto normalized = ((float) wheelValue - 8192.0f) / 8192.0f;
+        channelPitchBends[(size_t) channel].store(juce::jlimit(-2.0f, 2.0f, normalized * 2.0f),
+                                                  std::memory_order_relaxed);
+        juce::Synthesiser::handlePitchWheel(midiChannel, wheelValue);
+    }
+
+private:
+    std::array<std::atomic<float>, 16>& channelPitchBends;
+};
 
 class IllnessAudioProcessor final : public juce::AudioProcessor
 {
@@ -31,8 +51,8 @@ public:
 
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
-    juce::Synthesiser synthesiser;
     std::array<std::atomic<float>, 16> channelPitchBendSemitones {};
+    IllnessPitchBendSynthesiser synthesiser;
     std::array<juce::dsp::StateVariableTPTFilter<float>, 3> filters;
     double currentSampleRate = 44100.0;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> filterCutoffSmoother;
