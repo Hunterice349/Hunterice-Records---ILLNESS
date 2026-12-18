@@ -189,7 +189,7 @@ if not (0 <= midi_loop.find("++midiIterator;") < midi_loop.find("nextMidiSample 
 # RELAPSE must restart its delay when a fresh MIDI phrase begins, while
 # additional notes in a held chord must not repeatedly restart the fade-in.
 note_on_block = re.search(
-    r'if \(nextMidiMessage\.isNoteOn\(\)\)(.*?)\\n            \\}\\n            else if \(nextMidiMessage\.isNoteOff',
+    r'if \(nextMidiMessage\.isNoteOn\(\)\)(.*?)else if \(nextMidiMessage\.isNoteOff',
     PROCESSOR, re.S
 )
 if not note_on_block:
