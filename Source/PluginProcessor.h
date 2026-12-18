@@ -1,5 +1,6 @@
 #pragma once
 #include <JuceHeader.h>
+#include <array>
 
 class IllnessAudioProcessor final : public juce::AudioProcessor
 {
@@ -32,12 +33,13 @@ private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
     juce::Synthesiser synthesiser;
     std::atomic<float> currentPitchBendSemitones { 0.0f };
-    juce::dsp::StateVariableTPTFilter<float> filter;
+    std::array<juce::dsp::StateVariableTPTFilter<float>, 3> filters;
     double currentSampleRate = 44100.0;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> filterCutoffSmoother;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> filterResonanceSmoother;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> filterDriveSmoother;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> masterOutputSmoother;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> filterModeSmoother;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(IllnessAudioProcessor)
 };
