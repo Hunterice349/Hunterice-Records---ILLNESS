@@ -474,7 +474,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout IllnessAudioProcessor::creat
             attributes = attributes
                 .withStringFromValueFunction([](float parameterValue, int)
                 {
-                    return String(roundToInt(parameterValue * 100.0f)) + "%";
+                    return String(roundToInt(parameterValue * 100.0f));
                 })
                 .withValueFromStringFunction([](const String& text)
                 {
