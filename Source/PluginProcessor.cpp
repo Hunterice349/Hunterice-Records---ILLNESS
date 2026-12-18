@@ -484,7 +484,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout IllnessAudioProcessor::creat
                  || id == "filter_sustain" || id == "final_fx_wet" || id == "final_saturation"
                  || id == "final_soft_clip" || id == "master_output"
                  || id == "lfo1_amount" || id == "lfo1_randomness" || id == "lfo1_shape"
-                 || id == "lfo2_amount" || id == "lfo2_randomness" || id == "lfo2_shape")
+                 || id == "lfo2_amount" || id == "lfo2_randomness" || id == "lfo2_shape"
+                  || id.startsWith("matrix") && id.endsWith("_depth"))
             unit = "%";
 
         auto attributes = AudioParameterFloatAttributes().withLabel(unit);
@@ -622,6 +623,23 @@ juce::AudioProcessorValueTreeState::ParameterLayout IllnessAudioProcessor::creat
         addFloat("lfo" + suffix + "_phase", "DISORDER " + suffix, { 0.0f, 360.0f }, 0.0f);
     }
 
+    // MODULATION MATRIX — eight freely assignable, bipolar routes.
+    const StringArray matrixSources { "Off", "LFO 1", "LFO 2", "AMP ENV", "FILTER ENV", "PARANOIA", "INSTABILITY" };
+    const StringArray matrixDestinations { "Off", "GAS / Cutoff", "HALLUCINATION / Resonance",
+        "SUFFOCATION / Filter Drive", "CHOKING / Filter Env", "PRESSURE / Filter FM",
+        "OBSTRUCTION / Mode Blend", "AGGRESSION / Self Osc" };
+    for (int slot = 1; slot <= 8; ++slot)
+    {
+        const auto suffix = String(slot);
+        const auto sourceDefault = slot == 1 ? 1 : (slot == 2 ? 2 : 0);
+        const auto destinationDefault = slot == 1 ? 1 : (slot == 2 ? 2 : 0);
+        p.push_back(std::make_unique<AudioParameterChoice>(ParameterID { "matrix" + suffix + "_source", 1 },
+            "MATRIX " + suffix + " SOURCE", matrixSources, sourceDefault));
+        p.push_back(std::make_unique<AudioParameterChoice>(ParameterID { "matrix" + suffix + "_destination", 1 },
+            "MATRIX " + suffix + " DESTINATION", matrixDestinations, destinationDefault));
+        addFloat("matrix" + suffix + "_depth", "MATRIX " + suffix + " DEPTH", { -1.0f, 1.0f }, slot <= 2 ? 1.0f : 0.0f);
+    }
+
     // FINAL DECAY — global post-effects output stage.
     addFloat("final_fx_wet", "VOID", { 0.0f, 1.0f }, 1.0f);
     addFloat("final_saturation", "DREADFULNESS", { 0.0f, 1.0f }, 0.0f);
@@ -647,6 +665,14 @@ void IllnessAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock
     filterAggressionSmoother.reset(sampleRate, 0.02);
     envelopeCurveSmoother.reset(sampleRate, 0.02);
     filterEnvelope.setSampleRate(sampleRate);
+    matrixAmpEnvelope.setSampleRate(sampleRate);
+    juce::ADSR::Parameters initialAmpEnvelope;
+    initialAmpEnvelope.attack = parameters.getRawParameterValue("amp_attack")->load();
+    initialAmpEnvelope.decay = parameters.getRawParameterValue("amp_decay")->load();
+    initialAmpEnvelope.sustain = parameters.getRawParameterValue("amp_sustain")->load();
+    initialAmpEnvelope.release = parameters.getRawParameterValue("amp_release")->load();
+    matrixAmpEnvelope.setParameters(initialAmpEnvelope);
+    matrixAmpEnvelope.reset();
     juce::ADSR::Parameters initialFilterEnvelope;
     initialFilterEnvelope.attack = parameters.getRawParameterValue("filter_attack")->load();
     initialFilterEnvelope.decay = parameters.getRawParameterValue("filter_decay")->load();
@@ -659,6 +685,15 @@ void IllnessAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock
     sustainPedalDown = {};
     activeMidiNoteCount = 0;
     filterFmPhase = 0.0f;
+    matrixRandomPhase = 0.0f;
+    matrixInstabilityPhase = 0.0f;
+    matrixRandomValues.fill(0.0f);
+    for (int slot = 0; slot < 8; ++slot)
+    {
+        matrixDepthSmoothers[(size_t) slot].reset(sampleRate, 0.02);
+        matrixDepthSmoothers[(size_t) slot].setCurrentAndTargetValue(
+            parameters.getRawParameterValue("matrix" + juce::String(slot + 1) + "_depth")->load());
+    }
     for (int lfo = 0; lfo < 2; ++lfo)
     {
         const auto suffix = juce::String(lfo + 1);
@@ -835,6 +870,12 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
     filterEnvParameters.sustain = juce::jlimit(0.0f, 1.0f, parameters.getRawParameterValue("filter_sustain")->load());
     filterEnvParameters.release = juce::jlimit(0.001f, 10.0f, parameters.getRawParameterValue("filter_release")->load());
     filterEnvelope.setParameters(filterEnvParameters);
+    juce::ADSR::Parameters ampEnvParameters;
+    ampEnvParameters.attack = juce::jlimit(0.001f, 5.0f, parameters.getRawParameterValue("amp_attack")->load());
+    ampEnvParameters.decay = juce::jlimit(0.001f, 5.0f, parameters.getRawParameterValue("amp_decay")->load());
+    ampEnvParameters.sustain = juce::jlimit(0.0f, 1.0f, parameters.getRawParameterValue("amp_sustain")->load());
+    ampEnvParameters.release = juce::jlimit(0.001f, 10.0f, parameters.getRawParameterValue("amp_release")->load());
+    matrixAmpEnvelope.setParameters(ampEnvParameters);
 
     reverbRoomSmoother.setTargetValue(parameters.getRawParameterValue("reverb_room_size")->load());
     reverbDecaySmoother.setTargetValue(parameters.getRawParameterValue("reverb_decay")->load());
@@ -906,6 +947,16 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
         parameters.getRawParameterValue("lfo1_phase"), parameters.getRawParameterValue("lfo2_phase") };
     const std::array<std::atomic<float>*, 2> lfoSyncParams {
         parameters.getRawParameterValue("lfo1_sync"), parameters.getRawParameterValue("lfo2_sync") };
+    std::array<std::atomic<float>*, 8> matrixSourceParams {};
+    std::array<std::atomic<float>*, 8> matrixDestinationParams {};
+    for (int slot = 0; slot < 8; ++slot)
+    {
+        const auto suffix = juce::String(slot + 1);
+        matrixSourceParams[(size_t) slot] = parameters.getRawParameterValue("matrix" + suffix + "_source");
+        matrixDestinationParams[(size_t) slot] = parameters.getRawParameterValue("matrix" + suffix + "_destination");
+        matrixDepthSmoothers[(size_t) slot].setTargetValue(
+            parameters.getRawParameterValue("matrix" + suffix + "_depth")->load(std::memory_order_relaxed));
+    }
     for (size_t lfo = 0; lfo < 2; ++lfo)
     {
         lfoRateSmoothers[lfo].setTargetValue(lfoRateParams[lfo]->load(std::memory_order_relaxed));
@@ -944,6 +995,8 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
                     ++heldCount;
                     if (++activeMidiNoteCount == 1)
                         filterEnvelope.noteOn();
+                    if (activeMidiNoteCount == 1)
+                        matrixAmpEnvelope.noteOn();
                 }
             }
             else if (nextMidiMessage.isNoteOff())
@@ -967,6 +1020,10 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
                         activeMidiNoteCount = juce::jmax(0, activeMidiNoteCount - 1);
                         if (activeMidiNoteCount == 0)
                             filterEnvelope.noteOff();
+                    if (activeMidiNoteCount == 0)
+                        matrixAmpEnvelope.noteOff();
+                        if (activeMidiNoteCount == 0)
+                            matrixAmpEnvelope.noteOff();
                     }
                 }
             }
@@ -1008,6 +1065,8 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
                     {
                         if (controller == 120)
                             filterEnvelope.reset();
+                        if (controller == 120)
+                            matrixAmpEnvelope.reset();
                         else
                             filterEnvelope.noteOff();
                     }
@@ -1079,19 +1138,71 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
         }
 
         const auto rawFilterEnvValue = filterEnvelope.getNextSample();
+        const auto rawAmpEnvValue = matrixAmpEnvelope.getNextSample();
         const auto curveAmount = envelopeCurveSmoother.getNextValue();
         const auto curveExponent = std::pow(4.0f, 0.5f - curveAmount);
         const auto envValue = std::pow(juce::jlimit(0.0f, 1.0f, rawFilterEnvValue), curveExponent);
+        const auto ampEnvValue = std::pow(juce::jlimit(0.0f, 1.0f, rawAmpEnvValue), curveExponent);
+        matrixRandomPhase += 4.0f / (float) currentSampleRate;
+        if (matrixRandomPhase >= 1.0f)
+        {
+            matrixRandomPhase -= std::floor(matrixRandomPhase);
+            for (auto& randomValue : matrixRandomValues)
+                randomValue = lfoRandom.nextFloat() * 2.0f - 1.0f;
+        }
+        matrixInstabilityPhase += juce::MathConstants<float>::twoPi * 0.25f / (float) currentSampleRate;
+        if (matrixInstabilityPhase >= juce::MathConstants<float>::twoPi)
+            matrixInstabilityPhase -= juce::MathConstants<float>::twoPi;
+        const auto instabilityValue = std::sin(matrixInstabilityPhase);
+        float matrixCutoffOctaves = 0.0f;
+        float matrixResonance = 0.0f;
+        float matrixDrive = 0.0f;
+        float matrixEnvDepth = 0.0f;
+        float matrixFmAmount = 0.0f;
+        float matrixModeBlend = 0.0f;
+        float matrixAggression = 0.0f;
+        for (int slot = 0; slot < 8; ++slot)
+        {
+            const auto source = (int) matrixSourceParams[(size_t) slot]->load(std::memory_order_relaxed);
+            const auto destination = (int) matrixDestinationParams[(size_t) slot]->load(std::memory_order_relaxed);
+            const auto depth = matrixDepthSmoothers[(size_t) slot].getNextValue();
+            float sourceValue = 0.0f;
+            switch (source)
+            {
+                case 1: sourceValue = lfoValues[0]; break;
+                case 2: sourceValue = lfoValues[1]; break;
+                case 3: sourceValue = ampEnvValue; break;
+                case 4: sourceValue = envValue; break;
+                case 5: sourceValue = matrixRandomValues[(size_t) slot]; break;
+                case 6: sourceValue = instabilityValue; break;
+                default: break;
+            }
+            const auto modulation = sourceValue * depth;
+            switch (destination)
+            {
+                case 1: matrixCutoffOctaves += modulation * 4.0f; break;
+                case 2: matrixResonance += modulation * 0.45f; break;
+                case 3: matrixDrive += modulation; break;
+                case 4: matrixEnvDepth += modulation; break;
+                case 5: matrixFmAmount += modulation; break;
+                case 6: matrixModeBlend += modulation; break;
+                case 7: matrixAggression += modulation; break;
+                default: break;
+            }
+        }
         filterFmPhase += juce::MathConstants<float>::twoPi * fmRate / (float) currentSampleRate;
         if (filterFmPhase >= juce::MathConstants<float>::twoPi)
             filterFmPhase -= juce::MathConstants<float>::twoPi;
         const auto fmOctaves = std::sin(filterFmPhase) * fmAmount * 2.0f;
-        const auto envOctaves = envValue * envDepth * 4.0f;
-        // LFO 1 sweeps cutoff in octaves; LFO 2 independently modulates resonance.
+        const auto envOctaves = envValue * juce::jlimit(0.0f, 1.0f, envDepth + matrixEnvDepth) * 4.0f;
         const auto modulatedCutoff = juce::jlimit(20.0f, (float) currentSampleRate * 0.45f,
-            cutoff * std::pow(2.0f, fmOctaves + envOctaves + lfoValues[0] * 4.0f));
+            cutoff * std::pow(2.0f, fmOctaves + envOctaves + matrixCutoffOctaves));
         const auto drivenResonance = juce::jlimit(0.1f, 0.999f,
-            resonance + aggression * (1.0f - resonance) * 0.98f + lfoValues[1] * 0.45f);
+            resonance + juce::jlimit(0.0f, 1.0f, aggression + matrixAggression)
+                * (1.0f - resonance) * 0.98f + matrixResonance);
+        const auto modulatedDrive = juce::jlimit(0.0f, 1.0f, drive + matrixDrive);
+        const auto modulatedFmAmount = juce::jlimit(0.0f, 1.0f, fmAmount + matrixFmAmount);
+        const auto modulatedModeBlend = juce::jlimit(0.0f, 1.0f, modeBlend + matrixModeBlend);
         for (auto& activeFilter : filters)
             activeFilter.setCutoffFrequency(modulatedCutoff);
 
@@ -1136,10 +1247,10 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
             auto value = buffer.getSample(channel, sample);
             const auto inputValue = value;
             // SUFFOCATION at zero must be a true bypass, not a hidden tanh stage.
-            if (drive > 0.0001f)
+            if (modulatedDrive > 0.0001f)
             {
-                const auto driven = std::tanh(inputValue * (1.0f + drive * 12.0f));
-                value = inputValue + (driven - inputValue) * drive;
+                const auto driven = std::tanh(inputValue * (1.0f + modulatedDrive * 12.0f));
+                value = inputValue + (driven - inputValue) * modulatedDrive;
             }
             const auto dry = value;
             const auto low = filters[0].processSample(channel, value);
@@ -1151,7 +1262,7 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
             auto filtered = modeOutputs[modeIndex]
                           + (modeOutputs[modeIndex + 1] - modeOutputs[modeIndex]) * modeFraction;
             // OBSTRUCTION blends the selected filter response with its unfiltered input.
-            value = dry + (filtered - dry) * modeBlend;
+            value = dry + (filtered - dry) * modulatedModeBlend;
 
             // Preserve the post-filter signal for FINAL DECAY global FX wet/dry.
             finalDryBuffer.setSample(channel, sample, value);
