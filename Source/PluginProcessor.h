@@ -30,15 +30,9 @@ public:
 
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
-    double currentSampleRate = 44100.0;
-    double phase = 0.0;
-    float currentFrequency = 110.0f;
-    float targetFrequency = 110.0f;
-    bool gate = false;
-    juce::ADSR ampEnvelope;
-    juce::ADSR::Parameters ampEnvelopeParameters { 0.01f, 0.4f, 0.7f, 0.6f };
+    juce::Synthesiser synthesiser;
     juce::dsp::StateVariableTPTFilter<float> filter;
-    juce::Random random;
+    double currentSampleRate = 44100.0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(IllnessAudioProcessor)
 };

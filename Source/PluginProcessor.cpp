@@ -1,10 +1,210 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#include <array>
+#include <cmath>
+
+namespace
+{
+constexpr int maxUnisonVoices = 8;
+constexpr float twoPi = juce::MathConstants<float>::twoPi;
+
+float polyBlep(float phase, float increment) noexcept
+{
+    if (phase < increment)
+    {
+        const auto t = phase / increment;
+        return t + t - t * t - 1.0f;
+    }
+    if (phase > 1.0f - increment)
+    {
+        const auto t = (phase - 1.0f) / increment;
+        return t * t + t + t + 1.0f;
+    }
+    return 0.0f;
+}
+
+float renderWave(int waveform, float phase, float increment) noexcept
+{
+    phase -= std::floor(phase);
+    switch (waveform)
+    {
+        case 0: return std::sin(twoPi * phase);
+        case 1: return (2.0f * phase - 1.0f) - polyBlep(phase, increment);
+        case 2:
+        {
+            auto value = phase < 0.5f ? 1.0f : -1.0f;
+            value += polyBlep(phase, increment);
+            value -= polyBlep(std::fmod(phase + 0.5f, 1.0f), increment);
+            return value;
+        }
+        case 3: return 1.0f - 4.0f * std::abs(phase - 0.5f);
+        default: return std::sin(twoPi * phase);
+    }
+}
+
+class IllnessSound final : public juce::SynthesiserSound
+{
+public:
+    bool appliesToNote(int) override { return true; }
+    bool appliesToChannel(int) override { return true; }
+};
+
+class FleshVoice final : public juce::SynthesiserVoice
+{
+public:
+    explicit FleshVoice(juce::AudioProcessorValueTreeState& state)
+        : level(state, "illness_level"),
+          voices(state, "unison_voices"),
+          detune(state, "unison_detune"),
+          waveform1(state, "waveform"),
+          waveform2(state, "waveform2"),
+          osc2Level(state, "osc2_level"),
+          balance(state, "osc_balance"),
+          shaping(state, "wave_shaping"),
+          fm(state, "fm_amount"),
+          sub(state, "sub_level"),
+          noise(state, "noise_level"),
+          drift(state, "analog_drift"),
+          attack(state, "amp_attack"),
+          decay(state, "amp_decay"),
+          sustain(state, "amp_sustain"),
+          release(state, "amp_release")
+    {
+    }
+
+    bool canPlaySound(juce::SynthesiserSound* sound) override
+    {
+        return dynamic_cast<IllnessSound*>(sound) != nullptr;
+    }
+
+    void startNote(int midiNote, float velocity, juce::SynthesiserSound*, int) override
+    {
+        noteFrequency = (float) juce::MidiMessage::getMidiNoteInHertz(midiNote);
+        noteVelocity = velocity;
+        for (auto& p : phase1) p = random.nextFloat();
+        for (auto& p : phase2) p = random.nextFloat();
+        driftPhase = random.nextFloat() * twoPi;
+        envelope.setSampleRate(getSampleRate());
+        updateEnvelope();
+        envelope.noteOn();
+    }
+
+    void stopNote(float, bool allowTailOff) override
+    {
+        if (allowTailOff)
+            envelope.noteOff();
+        else
+        {
+            envelope.reset();
+            clearCurrentNote();
+        }
+    }
+
+    void pitchWheelMoved(int) override {}
+    void controllerMoved(int, int) override {}
+
+    void renderNextBlock(juce::AudioBuffer<float>& output, int startSample, int numSamples) override
+    {
+        if (!isVoiceActive())
+            return;
+
+        updateEnvelope();
+        const auto count = juce::jlimit(1, maxUnisonVoices, juce::roundToInt(voices.get()));
+        const auto cents = detune.get();
+        const auto osc2Gain = osc2Level.get();
+        const auto mix = balance.get();
+        const auto shape = shaping.get();
+        const auto fmAmount = fm.get();
+        const auto subGain = sub.get();
+        const auto noiseGain = noise.get();
+        const auto driftAmount = drift.get();
+        const auto waveA = juce::roundToInt(waveform1.get());
+        const auto waveB = juce::roundToInt(waveform2.get());
+        const auto master = level.get();
+
+        for (int i = 0; i < numSamples; ++i)
+        {
+            driftPhase += 0.0007f;
+            if (driftPhase >= twoPi) driftPhase -= twoPi;
+            const auto pitchDrift = 1.0f + std::sin(driftPhase) * driftAmount * 0.0015f;
+            float sumA = 0.0f;
+            float sumB = 0.0f;
+            float subSample = 0.0f;
+
+            for (int u = 0; u < count; ++u)
+            {
+                const auto position = count == 1 ? 0.0f : (2.0f * (float) u / (float) (count - 1) - 1.0f);
+                const auto spread = std::pow(2.0f, (position * cents * 0.01f) / 12.0f);
+                const auto baseFrequency = juce::jlimit(5.0f, (float) getSampleRate() * 0.44f,
+                                                         noteFrequency * pitchDrift * spread);
+                const auto incA = juce::jlimit(0.000001f, 0.45f, baseFrequency / (float) getSampleRate());
+                const auto incB = juce::jlimit(0.000001f, 0.45f, baseFrequency * 1.003f / (float) getSampleRate());
+                const auto modulator = renderWave(waveB, phase2[(size_t) u], incB);
+                const auto modulatedPhase = phase1[(size_t) u] + modulator * fmAmount * 0.12f;
+                sumA += renderWave(waveA, modulatedPhase, incA);
+                sumB += modulator;
+                phase1[(size_t) u] += incA;
+                phase2[(size_t) u] += incB;
+                if (phase1[(size_t) u] >= 1.0f) phase1[(size_t) u] -= 1.0f;
+                if (phase2[(size_t) u] >= 1.0f) phase2[(size_t) u] -= 1.0f;
+                if (u == 0)
+                    subSample = std::sin(twoPi * phase1[0] * 0.5f);
+            }
+
+            const auto norm = 1.0f / std::sqrt((float) count);
+            auto signal = sumA * norm * (1.0f - mix) + sumB * norm * osc2Gain * mix;
+            signal += subSample * subGain;
+            signal += (random.nextFloat() * 2.0f - 1.0f) * noiseGain;
+            signal = std::tanh(signal * (1.0f + shape * 14.0f));
+            signal *= envelope.getNextSample() * noteVelocity * master * 0.22f;
+
+            for (int channel = 0; channel < output.getNumChannels(); ++channel)
+                output.addSample(channel, startSample + i, signal);
+        }
+
+        if (!envelope.isActive())
+            clearCurrentNote();
+    }
+
+private:
+    struct Parameter
+    {
+        Parameter(juce::AudioProcessorValueTreeState& state, const juce::String& id)
+            : value(state.getRawParameterValue(id)) {}
+        float get() const noexcept { return value != nullptr ? value->load(std::memory_order_relaxed) : 0.0f; }
+        std::atomic<float>* value = nullptr;
+    };
+
+    void updateEnvelope()
+    {
+        juce::ADSR::Parameters p;
+        p.attack = juce::jlimit(0.001f, 5.0f, attack.get());
+        p.decay = juce::jlimit(0.001f, 5.0f, decay.get());
+        p.sustain = juce::jlimit(0.0f, 1.0f, sustain.get());
+        p.release = juce::jlimit(0.001f, 10.0f, release.get());
+        envelope.setParameters(p);
+    }
+
+    Parameter level, voices, detune, waveform1, waveform2, osc2Level, balance;
+    Parameter shaping, fm, sub, noise, drift, attack, decay, sustain, release;
+    juce::ADSR envelope;
+    juce::Random random;
+    std::array<float, maxUnisonVoices> phase1 {};
+    std::array<float, maxUnisonVoices> phase2 {};
+    float noteFrequency = 110.0f;
+    float noteVelocity = 0.0f;
+    float driftPhase = 0.0f;
+};
+}
 
 IllnessAudioProcessor::IllnessAudioProcessor()
     : AudioProcessor(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true)),
       parameters(*this, nullptr, "ILLNESS_STATE", createParameterLayout())
 {
+    synthesiser.clearVoices();
+    for (int i = 0; i < 16; ++i)
+        synthesiser.addVoice(new FleshVoice(parameters));
+    synthesiser.addSound(new IllnessSound());
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout IllnessAudioProcessor::createParameterLayout()
@@ -15,16 +215,24 @@ juce::AudioProcessorValueTreeState::ParameterLayout IllnessAudioProcessor::creat
     {
         p.push_back(std::make_unique<AudioParameterFloat>(ParameterID { id, 1 }, name, range, value));
     };
+
+    // FLESH GENERATOR — stable parameter IDs preserve existing project automation.
     addFloat("illness_level", "ILLNESS", { 0.0f, 1.0f }, 0.7f);
     addFloat("unison_voices", "MOANS", { 1.0f, 8.0f, 1.0f }, 1.0f);
     addFloat("unison_detune", "TEARFULNESS", { 0.0f, 50.0f }, 8.0f);
     p.push_back(std::make_unique<AudioParameterChoice>(ParameterID { "waveform", 1 }, "NIGHTMARE",
         StringArray { "Sine", "Saw", "Square", "Triangle" }, 1));
+    p.push_back(std::make_unique<AudioParameterChoice>(ParameterID { "waveform2", 1 }, "SECOND FLESH",
+        StringArray { "Sine", "Saw", "Square", "Triangle" }, 0));
+    addFloat("osc2_level", "SECOND OSCILLATOR", { 0.0f, 1.0f }, 0.35f);
+    addFloat("osc_balance", "POSSESSION", { 0.0f, 1.0f }, 0.0f);
     addFloat("wave_shaping", "MALFORMATION", { 0.0f, 1.0f }, 0.0f);
     addFloat("fm_amount", "MUTILATION", { 0.0f, 1.0f }, 0.0f);
     addFloat("sub_level", "PARASITE", { 0.0f, 1.0f }, 0.0f);
     addFloat("noise_level", "ABYSS", { 0.0f, 1.0f }, 0.0f);
     addFloat("analog_drift", "INSTABILITY", { 0.0f, 1.0f }, 0.05f);
+
+    // Later-stage controls remain available with their original IDs and defaults.
     p.push_back(std::make_unique<AudioParameterChoice>(ParameterID { "filter_type", 1 }, "STRANGULATION",
         StringArray { "Low-pass", "High-pass", "Band-pass", "Notch" }, 0));
     addFloat("filter_cutoff", "GAS", { 20.0f, 20000.0f, 0.0f, 0.35f }, 12000.0f);
@@ -41,98 +249,52 @@ juce::AudioProcessorValueTreeState::ParameterLayout IllnessAudioProcessor::creat
 void IllnessAudioProcessor::prepareToPlay(double sampleRate, int)
 {
     currentSampleRate = sampleRate;
-    ampEnvelope.setSampleRate(sampleRate);
+    synthesiser.setCurrentPlaybackSampleRate(sampleRate);
     filter.reset();
     juce::dsp::ProcessSpec spec { sampleRate, 512, (juce::uint32) getTotalNumOutputChannels() };
     filter.prepare(spec);
     filter.setType(juce::dsp::StateVariableTPTFilterType::lowpass);
     filter.setCutoffFrequency(12000.0f);
     filter.setResonance(0.2f);
-    phase = 0.0;
 }
 
 void IllnessAudioProcessor::releaseResources()
 {
-    ampEnvelope.reset();
     filter.reset();
 }
 
 void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
 {
     juce::ScopedNoDenormals noDenormals;
-    for (int ch = getTotalNumInputChannels(); ch < getTotalNumOutputChannels(); ++ch)
-        buffer.clear(ch, 0, buffer.getNumSamples());
+    for (int channel = getTotalNumInputChannels(); channel < getTotalNumOutputChannels(); ++channel)
+        buffer.clear(channel, 0, buffer.getNumSamples());
 
-    for (const auto metadata : midi)
-    {
-        const auto message = metadata.getMessage();
-        if (message.isNoteOn())
-        {
-            targetFrequency = (float) juce::MidiMessage::getMidiNoteInHertz(message.getNoteNumber());
-            gate = true;
-            ampEnvelope.noteOn();
-        }
-        else if (message.isNoteOff() || message.isAllNotesOff())
-        {
-            gate = false;
-            ampEnvelope.noteOff();
-        }
-    }
+    buffer.clear();
+    synthesiser.renderNextBlock(buffer, midi, 0, buffer.getNumSamples());
 
-    const auto level = parameters.getRawParameterValue("illness_level")->load();
-    const auto waveform = (int) parameters.getRawParameterValue("waveform")->load();
-    const auto shape = parameters.getRawParameterValue("wave_shaping")->load();
-    const auto noiseLevel = parameters.getRawParameterValue("noise_level")->load();
-    const auto subLevel = parameters.getRawParameterValue("sub_level")->load();
-    const auto drift = parameters.getRawParameterValue("analog_drift")->load();
     const auto cutoff = parameters.getRawParameterValue("filter_cutoff")->load();
     const auto resonance = parameters.getRawParameterValue("filter_resonance")->load();
     const auto drive = parameters.getRawParameterValue("filter_drive")->load();
     const auto output = parameters.getRawParameterValue("master_output")->load();
-    const auto filterMode = (int) parameters.getRawParameterValue("filter_type")->load();
-
-    ampEnvelopeParameters.attack = parameters.getRawParameterValue("amp_attack")->load();
-    ampEnvelopeParameters.decay = parameters.getRawParameterValue("amp_decay")->load();
-    ampEnvelopeParameters.sustain = parameters.getRawParameterValue("amp_sustain")->load();
-    ampEnvelopeParameters.release = parameters.getRawParameterValue("amp_release")->load();
-    ampEnvelope.setParameters(ampEnvelopeParameters);
-
-    filter.setCutoffFrequency(juce::jlimit(20.0f, 20000.0f, cutoff));
-    filter.setResonance(juce::jlimit(0.1f, 1.0f, resonance));
+    const auto mode = juce::jlimit(0, 3, juce::roundToInt(parameters.getRawParameterValue("filter_type")->load()));
     const juce::dsp::StateVariableTPTFilterType types[] = {
         juce::dsp::StateVariableTPTFilterType::lowpass,
         juce::dsp::StateVariableTPTFilterType::highpass,
         juce::dsp::StateVariableTPTFilterType::bandpass,
         juce::dsp::StateVariableTPTFilterType::notch
     };
-    filter.setType(types[juce::jlimit(0, 3, filterMode)]);
+    filter.setCutoffFrequency(juce::jlimit(20.0f, (float) currentSampleRate * 0.45f, cutoff));
+    filter.setResonance(juce::jlimit(0.1f, 1.0f, resonance));
+    filter.setType(types[mode]);
 
-    for (int sample = 0; sample < buffer.getNumSamples(); ++sample)
-    {
-        currentFrequency += (targetFrequency - currentFrequency) * 0.002f;
-        const auto frequency = juce::jlimit(10.0f, (float) (currentSampleRate * 0.45),
-            currentFrequency * (1.0f + drift * 0.002f * std::sin((float) phase * 0.013f)));
-        const auto increment = juce::MathConstants<double>::twoPi * frequency / currentSampleRate;
-        float osc = 0.0f;
-        const auto p = (float) (phase / juce::MathConstants<double>::twoPi);
-        if (waveform == 0) osc = std::sin((float) phase);
-        else if (waveform == 1) osc = 2.0f * p - 1.0f;
-        else if (waveform == 2) osc = p < 0.5f ? 1.0f : -1.0f;
-        else osc = 1.0f - 4.0f * std::abs(p - 0.5f);
-
-        const auto sub = std::sin((float) (phase * 0.5)) * subLevel;
-        const auto noise = (random.nextFloat() * 2.0f - 1.0f) * noiseLevel;
-        auto value = std::tanh((osc + sub + noise) * (1.0f + shape * 12.0f));
-        value = std::tanh(value * (1.0f + drive * 12.0f));
-        value = filter.processSample(0, value);
-        value *= ampEnvelope.getNextSample() * level * output * 0.25f;
-
-        for (int channel = 0; channel < buffer.getNumChannels(); ++channel)
-            buffer.setSample(channel, sample, value);
-        phase += increment;
-        if (phase >= juce::MathConstants<double>::twoPi)
-            phase -= juce::MathConstants<double>::twoPi;
-    }
+    for (int channel = 0; channel < buffer.getNumChannels(); ++channel)
+        for (int sample = 0; sample < buffer.getNumSamples(); ++sample)
+        {
+            auto value = buffer.getSample(channel, sample);
+            value = std::tanh(value * (1.0f + drive * 12.0f));
+            value = filter.processSample(channel, value);
+            buffer.setSample(channel, sample, value * output);
+        }
 }
 
 juce::AudioProcessorEditor* IllnessAudioProcessor::createEditor()

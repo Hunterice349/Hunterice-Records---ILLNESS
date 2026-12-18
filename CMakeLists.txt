@@ -29,6 +29,9 @@ juce_add_plugin(ILLNESS
     COPY_PLUGIN_AFTER_BUILD FALSE
 )
 
+# JuceHeader.h is generated explicitly for projects using the JUCE amalgamated header.
+juce_generate_juce_header(ILLNESS)
+
 target_sources(ILLNESS PRIVATE
     Source/PluginProcessor.cpp
     Source/PluginEditor.cpp
