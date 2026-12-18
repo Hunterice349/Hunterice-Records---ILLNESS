@@ -130,6 +130,8 @@ private:
     std::array<juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear>, 2> lfoDelaySmoothers;
     std::array<juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear>, 2> lfoPhaseSmoothers;
     juce::Random lfoRandom;
+    // Cache the transfer-curve selector so the audio-rate loop never performs APVTS lookup.
+    std::atomic<float>* distortionTypeParam = nullptr;
     std::array<std::atomic<float>*, 8> matrixSourceParams {};
     std::array<std::atomic<float>*, 8> matrixDestinationParams {};
     std::array<std::atomic<float>*, 8> matrixDepthParams {};
