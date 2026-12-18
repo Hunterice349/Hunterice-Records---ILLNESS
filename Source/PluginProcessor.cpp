@@ -1585,6 +1585,25 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
     // Advance block-rate effect controls by the full block length. Calling
     // getNextValue() only once here would stretch a 20 ms ramp into many seconds.
     const auto blockSamples = buffer.getNumSamples();
+    // Sanitize each effect boundary so a faulty processor cannot poison the
+    // internal state of the next effect or persist invalid samples across blocks.
+    const auto sanitizeFxBuffer = [&buffer, blockSamples]()
+    {
+        bool hadInvalidSample = false;
+        for (int channel = 0; channel < buffer.getNumChannels(); ++channel)
+        {
+            auto* samples = buffer.getWritePointer(channel);
+            for (int sample = 0; sample < blockSamples; ++sample)
+            {
+                if (!std::isfinite(samples[sample]))
+                {
+                    samples[sample] = 0.0f;
+                    hadInvalidSample = true;
+                }
+            }
+        }
+        return hadInvalidSample;
+    };
     const auto room = reverbRoomSmoother.skip(blockSamples);
     const auto decay = reverbDecaySmoother.skip(blockSamples);
     const auto damping = reverbDampingSmoother.skip(blockSamples);
@@ -1631,6 +1650,8 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
         for (int sample = 0; sample < blockSamples; ++sample)
             destination[sample] += (wet[sample] - destination[sample]) * reverbWet;
     }
+    if (sanitizeFxBuffer())
+        aftermathReverb.reset();
 
     const auto chorusDepth = chorusDepthSmoother.skip(blockSamples);
     const auto chorusRate = chorusRateSmoother.skip(blockSamples);
@@ -1676,6 +1697,9 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
                 wet[sample] = dry[sample] + (wet[sample] - dry[sample]) * chorusWet;
         }
     }
+    if (sanitizeFxBuffer())
+        for (auto& chorusVoice : aftermathChorusVoices)
+            chorusVoice.reset();
 
     aftermathCompressor.setThreshold(compressorThresholdSmoother.skip(blockSamples));
     aftermathCompressor.setRatio(compressorRatioSmoother.skip(blockSamples));
@@ -1686,6 +1710,8 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
     juce::dsp::ProcessContextReplacing<float> compressorContext(compressorBlock);
     aftermathCompressor.process(compressorContext);
     buffer.applyGain(makeup);
+    if (sanitizeFxBuffer())
+        aftermathCompressor.reset();
 
     // FINAL DECAY: blend the complete effect chain against the post-filter dry path,
     // then apply master saturation, soft clipping, output level and peak limiting.
