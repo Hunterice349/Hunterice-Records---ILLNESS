@@ -882,10 +882,15 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
                         sustainedMidiNotes[channel][note] = 0;
                     }
                     activeMidiNoteCount = juce::jmax(0, activeMidiNoteCount - released);
-                    if (controller == 120)
-                        filterEnvelope.reset();
-                    else if (activeMidiNoteCount == 0)
-                        filterEnvelope.noteOff();
+                    // All Sound Off on one channel must not cut the shared filter
+                    // envelope while notes on other MIDI channels are still held.
+                    if (activeMidiNoteCount == 0)
+                    {
+                        if (controller == 120)
+                            filterEnvelope.reset();
+                        else
+                            filterEnvelope.noteOff();
+                    }
                 }
             }
             ++midiIterator;
