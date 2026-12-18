@@ -718,6 +718,11 @@ void IllnessAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock
             matrixDepthParams[(size_t) slot]->load(std::memory_order_relaxed));
         matrixSourceSmoothers[(size_t) slot].reset(sampleRate, 0.02);
         matrixSourceSmoothers[(size_t) slot].setCurrentAndTargetValue(0.0f);
+        const auto initialDestination = (int) matrixDestinationParams[(size_t) slot]->load(std::memory_order_relaxed);
+        matrixActiveDestinations[(size_t) slot] = initialDestination;
+        matrixPreviousDestinations[(size_t) slot] = initialDestination;
+        matrixDestinationFades[(size_t) slot].reset(sampleRate, 0.02);
+        matrixDestinationFades[(size_t) slot].setCurrentAndTargetValue(1.0f);
     }
     for (int lfo = 0; lfo < 2; ++lfo)
     {
@@ -1199,7 +1204,18 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
         for (int slot = 0; slot < 8; ++slot)
         {
             const auto source = (int) matrixSourceParams[(size_t) slot]->load(std::memory_order_relaxed);
-            const auto destination = (int) matrixDestinationParams[(size_t) slot]->load(std::memory_order_relaxed);
+            const auto requestedDestination = (int) matrixDestinationParams[(size_t) slot]->load(std::memory_order_relaxed);
+            auto& activeDestination = matrixActiveDestinations[(size_t) slot];
+            auto& previousDestination = matrixPreviousDestinations[(size_t) slot];
+            auto& destinationFade = matrixDestinationFades[(size_t) slot];
+            if (requestedDestination != activeDestination)
+            {
+                previousDestination = activeDestination;
+                activeDestination = requestedDestination;
+                destinationFade.setCurrentAndTargetValue(0.0f);
+                destinationFade.setTargetValue(1.0f);
+            }
+            const auto destinationBlend = destinationFade.getNextValue();
             const auto depth = matrixDepthSmoothers[(size_t) slot].getNextValue();
             float sourceValue = 0.0f;
             switch (source)
@@ -1219,25 +1235,34 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
             sourceSmoother.setTargetValue(sourceValue);
             const auto smoothedSource = sourceSmoother.getNextValue();
             const auto modulation = smoothedSource * depth;
-            switch (destination)
+            const auto applyDestination = [&](int destination, float amount)
             {
-                case 1: matrixCutoffOctaves += modulation * 4.0f; break;
-                case 2: matrixResonance += modulation * 0.45f; break;
-                case 3: matrixDrive += modulation; break;
-                case 4: matrixEnvDepth += modulation; break;
-                case 5: matrixFmAmount += modulation; break;
-                case 6: matrixModeBlend += modulation; break;
-                case 7: matrixAggression += modulation; break;
-                case 8: matrixDelayFeedback += modulation * 0.95f; break;
-                case 9: matrixDelayWet += modulation; break;
-                case 10: matrixDistortionDrive += modulation; break;
-                case 11: matrixDistortionWet += modulation; break;
-                case 12: matrixOscPitch += modulation * 24.0f; break;
-                case 13: matrixOscBalance += modulation * 0.5f; break;
-                case 14: matrixOscShaping += modulation * 0.5f; break;
-                case 15: matrixOscFm += modulation * 0.5f; break;
-                default: break;
-            }
+                switch (destination)
+                {
+                    case 1: matrixCutoffOctaves += amount * 4.0f; break;
+                    case 2: matrixResonance += amount * 0.45f; break;
+                    case 3: matrixDrive += amount; break;
+                    case 4: matrixEnvDepth += amount; break;
+                    case 5: matrixFmAmount += amount; break;
+                    case 6: matrixModeBlend += amount; break;
+                    case 7: matrixAggression += amount; break;
+                    case 8: matrixDelayFeedback += amount * 0.95f; break;
+                    case 9: matrixDelayWet += amount; break;
+                    case 10: matrixDistortionDrive += amount; break;
+                    case 11: matrixDistortionWet += amount; break;
+                    case 12: matrixOscPitch += amount * 24.0f; break;
+                    case 13: matrixOscBalance += amount * 0.5f; break;
+                    case 14: matrixOscShaping += amount * 0.5f; break;
+                    case 15: matrixOscFm += amount * 0.5f; break;
+                    default: break;
+                }
+            };
+            // Fade out the old destination while fading in the new one over 20 ms.
+            if (previousDestination != activeDestination && destinationBlend < 1.0f)
+                applyDestination(previousDestination, modulation * (1.0f - destinationBlend));
+            applyDestination(activeDestination, modulation * destinationBlend);
+            if (destinationBlend >= 1.0f)
+                previousDestination = activeDestination;
         }
         // Voice rendering precedes this modulation pass, so oscillator routes are
         // published for the next block and ramped smoothly inside each active voice.
