@@ -273,7 +273,12 @@ void IllnessAudioProcessorEditor::addSlider(const juce::String& page, const juce
     }
     else if (id == "filter_fm_rate" || id == "chorus_rate"
              || id == "lfo1_rate" || id == "lfo2_rate")
+    {
+        // These ranges extend below 0.1 Hz; retain hundredths so the minimum
+        // values never appear as 0.0 Hz in the editor.
         suffix = " Hz";
+        decimals = 2;
+    }
     else if (id == "amp_attack" || id == "amp_decay" || id == "amp_release"
              || id == "filter_attack" || id == "filter_decay" || id == "filter_release")
     {
@@ -286,7 +291,8 @@ void IllnessAudioProcessorEditor::addSlider(const juce::String& page, const juce
              || id == "compressor_attack" || id == "compressor_release")
     {
         suffix = " ms";
-        decimals = 0;
+        // Compressor attack reaches 0.1 ms; one decimal preserves that range.
+        decimals = id == "compressor_attack" ? 1 : 0;
     }
     else if (id == "unison_detune")
     {
