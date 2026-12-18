@@ -701,6 +701,8 @@ void IllnessAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock
     sustainPedalDown = {};
     activeMidiNoteCount = 0;
     filterFmPhase = 0.0f;
+    for (auto& modulation : matrixOscillatorModulation)
+        modulation.store(0.0f, std::memory_order_relaxed);
     matrixRandomPhase = 0.0f;
     matrixInstabilityPhase = 0.0f;
     for (auto& randomValue : matrixRandomValues)
