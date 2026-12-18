@@ -15,7 +15,7 @@ def require(fragment: str, description: str, source: str = SOURCE) -> None:
 # All five AFTERMATH processors remain in the signal chain.
 for fragment, description in (
     ("aftermathDelayBuffer[(size_t) channel][aftermathDelayWritePosition]", "stereo delay write"),
-    ("value += delayed * delayWet", "delay wet blend"),
+    ("value = delayInput + delayed * delayWet", "delay wet blend"),
     ("if (!std::isfinite(value))", "filter output finite guard before effect state"),
     ("std::isfinite(feedbackSample) ? feedbackSample : 0.0f", "finite delay feedback memory"),
     ("std::isfinite(value) ? value : 0.0f", "finite signal entering next FX stage"),
