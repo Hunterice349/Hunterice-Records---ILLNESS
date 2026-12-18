@@ -115,6 +115,8 @@ for required in (
     "matrixQueuedDestinations",
     "destinationFade.isSmoothing()",
     "queuedDestination = requestedDestination",
+    "if (destinationFade.isSmoothing())",
+    "else if (requestedDestination != activeDestination)",
     "matrixSourceSmoothers",
 ):
     if required not in PROCESSOR and required not in HEADER:
