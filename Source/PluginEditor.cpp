@@ -325,9 +325,10 @@ void IllnessAudioProcessorEditor::addSlider(const juce::String& page, const juce
     {
         return juce::String(value, decimals) + suffix;
     };
-    control->slider.valueFromTextFunction = [](const juce::String& text)
+    control->slider.valueFromTextFunction = [suffix](const juce::String& text)
     {
-        return text.getDoubleValue();
+        const auto parsed = text.getDoubleValue();
+        return suffix == "%" ? parsed * 0.01 : parsed;
     };
     addAndMakeVisible(control->label);
     addAndMakeVisible(control->slider);
