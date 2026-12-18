@@ -31,6 +31,9 @@ for fragment, description in (
     ("randomPitchDepth * 12.0f", "bounded one-octave PARANOIA depth"),
     ("dcBlockerCoefficient = std::exp(-twoPi * 2.0f / (float) getSampleRate())", "sample-rate-aware DC blocker"),
     ("std::isfinite(dcBlocked)", "non-finite DC blocker protection"),
+    ("std::isfinite(signal) ? signal : 0.0f", "sanitize signal before storing blocker history"),
+    ("dcBlockerCoefficient = std::exp(-twoPi * 2.0f / (float) getSampleRate());\n        updateEnvelope();",
+     "refresh blocker coefficient for current host sample rate"),
 ):
     require(fragment, description)
 
