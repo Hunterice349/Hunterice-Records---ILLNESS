@@ -604,6 +604,7 @@ void IllnessAudioProcessor::prepareToPlay(double sampleRate, int)
         channelDelay.assign(delayCapacity, 0.0f);
     aftermathDelayWritePosition = 0;
     aftermathDelayToneState = { 0.0f, 0.0f };
+    aftermathDistortionToneState = { 0.0f, 0.0f };
     const auto resetFxSmoother = [sampleRate](auto& smoother, float value)
     {
         smoother.reset(sampleRate, 0.02);
