@@ -339,6 +339,8 @@ IllnessAudioProcessor::IllnessAudioProcessor()
       synthesiser(channelPitchBendSemitones)
 {
     synthesiser.clearVoices();
+    // Keep MIDI note and controller events sample-accurate instead of JUCE's default 32-sample subdivision.
+    synthesiser.setMinimumRenderingSubdivisionSize(1, true);
     for (auto& bend : channelPitchBendSemitones)
         bend.store(0.0f, std::memory_order_relaxed);
     for (int i = 0; i < 16; ++i)
