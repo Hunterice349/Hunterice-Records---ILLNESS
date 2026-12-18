@@ -80,6 +80,7 @@ private:
     std::array<std::vector<float>, 2> aftermathDelayBuffer;
     std::array<std::vector<float>, 2> aftermathReverbPreDelayBuffer;
     juce::AudioBuffer<float> aftermathReverbScratch;
+    juce::AudioBuffer<float> finalDryBuffer;
     size_t aftermathReverbPreDelayWritePosition = 0;
     std::array<float, 2> aftermathDelayToneState { 0.0f, 0.0f };
     std::array<float, 2> aftermathDistortionToneState { 0.0f, 0.0f };
@@ -107,6 +108,10 @@ private:
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> compressorAttackSmoother;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> compressorReleaseSmoother;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> compressorMakeupSmoother;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> finalFxWetDrySmoother;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> finalSaturationSmoother;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> finalSoftClipSmoother;
+    float masterLimiterGain = 1.0f;
 
     // Two independent NERVOUS SYSTEM LFOs, routed to filter cutoff and resonance.
     std::array<float, 2> lfoPhase { 0.0f, 0.0f };
