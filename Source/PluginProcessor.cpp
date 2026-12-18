@@ -368,6 +368,7 @@ void IllnessAudioProcessor::prepareToPlay(double sampleRate, int)
     filterResonanceSmoother.reset(sampleRate, 0.02);
     filterDriveSmoother.reset(sampleRate, 0.02);
     masterOutputSmoother.reset(sampleRate, 0.02);
+    filterModeSmoother.reset(sampleRate, 0.01);
     // Initialize from the current APVTS state, including restored project values.
     filterCutoffSmoother.setCurrentAndTargetValue(
         parameters.getRawParameterValue("filter_cutoff")->load());
@@ -377,17 +378,28 @@ void IllnessAudioProcessor::prepareToPlay(double sampleRate, int)
         parameters.getRawParameterValue("filter_drive")->load());
     masterOutputSmoother.setCurrentAndTargetValue(
         parameters.getRawParameterValue("master_output")->load());
-    filter.reset();
+    const auto initialMode = parameters.getRawParameterValue("filter_type")->load();
+    filterModeSmoother.setCurrentAndTargetValue(initialMode);
     juce::dsp::ProcessSpec spec { sampleRate, 512, (juce::uint32) getTotalNumOutputChannels() };
-    filter.prepare(spec);
-    filter.setType(juce::dsp::StateVariableTPTFilterType::lowpass);
-    filter.setCutoffFrequency(12000.0f);
-    filter.setResonance(0.2f);
+    const juce::dsp::StateVariableTPTFilterType types[] = {
+        juce::dsp::StateVariableTPTFilterType::lowpass,
+        juce::dsp::StateVariableTPTFilterType::highpass,
+        juce::dsp::StateVariableTPTFilterType::bandpass
+    };
+    for (size_t i = 0; i < filters.size(); ++i)
+    {
+        filters[i].reset();
+        filters[i].prepare(spec);
+        filters[i].setType(types[i]);
+        filters[i].setCutoffFrequency(12000.0f);
+        filters[i].setResonance(0.2f);
+    }
 }
 
 void IllnessAudioProcessor::releaseResources()
 {
-    filter.reset();
+    for (auto& activeFilter : filters)
+        activeFilter.reset();
 }
 
 void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
@@ -417,16 +429,8 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
     filterResonanceSmoother.setTargetValue(parameters.getRawParameterValue("filter_resonance")->load());
     filterDriveSmoother.setTargetValue(parameters.getRawParameterValue("filter_drive")->load());
     masterOutputSmoother.setTargetValue(parameters.getRawParameterValue("master_output")->load());
-    const auto mode = juce::jlimit(0, 3, juce::roundToInt(parameters.getRawParameterValue("filter_type")->load()));
-    // JUCE's TPT state-variable filter exposes LP, HP and BP only.
-    // Build a notch response as input minus the band-pass component.
-    const auto notchMode = (mode == 3);
-    const juce::dsp::StateVariableTPTFilterType types[] = {
-        juce::dsp::StateVariableTPTFilterType::lowpass,
-        juce::dsp::StateVariableTPTFilterType::highpass,
-        juce::dsp::StateVariableTPTFilterType::bandpass
-    };
-    filter.setType(types[notchMode ? 2 : mode]);
+    filterModeSmoother.setTargetValue(
+        juce::jlimit(0.0f, 3.0f, parameters.getRawParameterValue("filter_type")->load()));
 
     for (int sample = 0; sample < buffer.getNumSamples(); ++sample)
     {
@@ -435,17 +439,26 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
         const auto resonance = juce::jlimit(0.1f, 1.0f, filterResonanceSmoother.getNextValue());
         const auto drive = juce::jlimit(0.0f, 1.0f, filterDriveSmoother.getNextValue());
         const auto output = juce::jlimit(0.0f, 1.0f, masterOutputSmoother.getNextValue());
-        filter.setCutoffFrequency(cutoff);
-        filter.setResonance(resonance);
+        const auto filterMode = juce::jlimit(0.0f, 3.0f, filterModeSmoother.getNextValue());
+        for (auto& activeFilter : filters)
+        {
+            activeFilter.setCutoffFrequency(cutoff);
+            activeFilter.setResonance(resonance);
+        }
 
         for (int channel = 0; channel < buffer.getNumChannels(); ++channel)
         {
             auto value = buffer.getSample(channel, sample);
             value = std::tanh(value * (1.0f + drive * 12.0f));
             const auto dry = value;
-            value = filter.processSample(channel, value);
-            if (notchMode)
-                value = dry - value;
+            const auto low = filters[0].processSample(channel, value);
+            const auto high = filters[1].processSample(channel, value);
+            const auto band = filters[2].processSample(channel, value);
+            const auto modeIndex = juce::jlimit(0, 2, (int) std::floor(filterMode));
+            const auto modeFraction = filterMode - (float) modeIndex;
+            const auto modeOutputs[4] = { low, high, band, dry - band };
+            value = modeOutputs[modeIndex]
+                  + (modeOutputs[modeIndex + 1] - modeOutputs[modeIndex]) * modeFraction;
             buffer.setSample(channel, sample, value * output);
         }
     }
