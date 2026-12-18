@@ -183,7 +183,7 @@ if midi_loop.count("++midiIterator;") != 1:
     fail("MIDI traversal must advance once for every consumed event")
 if "if (hasNextMidiEvent)" not in midi_loop or "nextMidiSample = metadata.samplePosition;" not in midi_loop:
     fail("MIDI traversal must fetch the next event and its exact sample offset")
-if midi_loop.find("++midiIterator;") < midi_loop.find("nextMidiSample = metadata.samplePosition;"):
+if not (0 <= midi_loop.find("++midiIterator;") < midi_loop.find("nextMidiSample = metadata.samplePosition;")):
     fail("MIDI traversal must refresh event metadata after advancing")
 
 if "std::array<std::atomic<float>, 4> matrixOscillatorModulation" not in HEADER:
