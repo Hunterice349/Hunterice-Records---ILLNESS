@@ -667,6 +667,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout IllnessAudioProcessor::creat
 
 void IllnessAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
 {
+    distortionTypeParam = parameters.getRawParameterValue("distortion_type");
     currentSampleRate = sampleRate;
     synthesiser.setCurrentPlaybackSampleRate(sampleRate);
     filterCutoffSmoother.reset(sampleRate, 0.02);
@@ -1356,7 +1357,7 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
                 const auto compressed = value / (1.0f + std::abs(value) * distortionCompression * 4.0f);
                 const auto gain = 1.0f + distortionDrive * 18.0f;
                 const auto driven = compressed * gain;
-                const auto type = (int) parameters.getRawParameterValue("distortion_type")->load(std::memory_order_relaxed);
+                const auto type = (int) distortionTypeParam->load(std::memory_order_relaxed);
                 float shaped = driven;
                 switch (juce::jlimit(0, 3, type))
                 {
