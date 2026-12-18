@@ -128,6 +128,7 @@ for required in (
     "matrixAmpEnvelope.noteOff()",
     "matrixAmpEnvelope.getNextSample()",
     "controller == 64",
+    "controller == 121",
     "controller == 120 || controller == 123",
     "matrixDestinationFades",
     "matrixQueuedDestinations",
@@ -139,6 +140,23 @@ for required in (
 ):
     if required not in PROCESSOR and required not in HEADER:
         fail(f"Missing MIDI/smoothing safeguard: {required}")
+
+# MIDI Reset All Controllers (CC121) must release notes held by sustain
+# without discarding keys that are still physically held on that channel.
+cc121_block = re.search(
+    r'else if \(controller == 121\)(.*?)\n                \}\n                else if \(controller == 120',
+    PROCESSOR, re.S
+)
+if not cc121_block:
+    fail("Missing dedicated MIDI CC121 sustain-reset handling")
+for required in (
+    "sustainPedalDown[channel] = false",
+    "for (auto& count : sustainedMidiNotes[channel])",
+    "activeMidiNoteCount = juce::jmax(0, activeMidiNoteCount - released)",
+    "matrixAmpEnvelope.noteOff()",
+):
+    if required not in cc121_block.group(1):
+        fail(f"MIDI CC121 does not safely release sustained MATRIX notes: {required}")
 
 if "std::array<std::atomic<float>, 4> matrixOscillatorModulation" not in HEADER:
     fail("Oscillator modulation bridge is missing")
