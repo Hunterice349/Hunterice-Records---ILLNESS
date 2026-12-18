@@ -125,7 +125,14 @@ namespace
 IllnessAudioProcessorEditor::IllnessAudioProcessorEditor(IllnessAudioProcessor& p)
     : AudioProcessorEditor(&p), audioProcessor(p)
 {
-    setSize(1160, 900);
+    // Restore the last editor geometry and selected page from the plugin state.
+    // Values are clamped so malformed/old host state cannot create an unusable window.
+    const auto savedWidth = (int) audioProcessor.parameters.state.getProperty("illnessEditorWidth", 1160);
+    const auto savedHeight = (int) audioProcessor.parameters.state.getProperty("illnessEditorHeight", 900);
+    const auto savedPage = (int) audioProcessor.parameters.state.getProperty("illnessEditorPage", 0);
+    const auto restoredWidth = juce::jlimit(812, 2320, savedWidth);
+    const auto restoredHeight = juce::jlimit(630, 1800, savedHeight);
+    setSize(restoredWidth, restoredHeight);
     setResizable(true, true);
     setResizeLimits(812, 630, 2320, 1800);
     if (auto* constrainer = getConstrainer())
@@ -235,7 +242,7 @@ IllnessAudioProcessorEditor::IllnessAudioProcessorEditor(IllnessAudioProcessor& 
         pageButtons.push_back(std::move(button));
     }
     pageButtons.front()->setToggleState(true, juce::dontSendNotification);
-    selectPage(0);
+    selectPage(juce::jlimit(0, pageNames.size() - 1, savedPage));
 }
 
 void IllnessAudioProcessorEditor::addSlider(const juce::String& page, const juce::String& id,
@@ -400,6 +407,7 @@ void IllnessAudioProcessorEditor::addChoice(const juce::String& page, const juce
 void IllnessAudioProcessorEditor::selectPage(int pageIndex)
 {
     activePage = juce::jlimit(0, pageNames.size() - 1, pageIndex);
+    audioProcessor.parameters.state.setProperty("illnessEditorPage", activePage, nullptr);
     for (int i = 0; i < (int) pageButtons.size(); ++i)
         pageButtons[(size_t) i]->setToggleState(i == activePage, juce::dontSendNotification);
     updatePageVisibility();
@@ -494,6 +502,14 @@ void IllnessAudioProcessorEditor::timerCallback()
 
 void IllnessAudioProcessorEditor::resized()
 {
+    // Store geometry in APVTS state so the host includes it in its normal
+    // project/preset save cycle. Only write when changed to avoid needless churn.
+    auto& pluginState = audioProcessor.parameters.state;
+    if ((int) pluginState.getProperty("illnessEditorWidth", 1160) != getWidth())
+        pluginState.setProperty("illnessEditorWidth", getWidth(), nullptr);
+    if ((int) pluginState.getProperty("illnessEditorHeight", 900) != getHeight())
+        pluginState.setProperty("illnessEditorHeight", getHeight(), nullptr);
+
     const auto scale = juce::jlimit(0.7f, 2.0f,
         juce::jmin((float) getWidth() / 1160.0f, (float) getHeight() / 900.0f));
     const auto px = [scale](float value) { return juce::roundToInt(value * scale); };
