@@ -32,7 +32,9 @@ required_parameters = [
     "ring_mod_amount", "wavefold_amount", "dissociation_fm",
     "random_pitch_amount", "nonlinear_drive",
     "reverb_wet", "delay_wet", "distortion_wet", "chorus_wet",
-    "compressor_threshold", "lfo1_rate", "lfo1_amount", "lfo1_randomness",\n    "lfo1_phase", "lfo1_sync", "lfo2_rate", "lfo2_amount", "lfo2_randomness",\n    "lfo2_phase", "lfo2_sync", "final_fx_wet", "final_saturation",
+    "compressor_threshold", "lfo1_rate", "lfo1_amount", "lfo1_randomness",
+    "lfo1_phase", "lfo1_sync", "lfo2_rate", "lfo2_amount", "lfo2_randomness",
+    "lfo2_phase", "lfo2_sync", "final_fx_wet", "final_saturation",
     "final_soft_clip", "master_output", "master_limiter"
 ]
 for parameter in required_parameters:
@@ -41,7 +43,13 @@ for parameter in required_parameters:
 
 if "MODEL PREVIEW, NOT AN AUDIO METER" not in EDITOR and "MODEL PREVIEW" not in EDITOR:
     fail("Oscillator preview must clearly identify itself as a model preview")
-for lfo_control in ["_amount", "_randomness", "_phase", "_rate", "_sync"]:\n    if f"lfo1{lfo_control}" not in EDITOR or f"lfo2{lfo_control}" not in EDITOR:\n        fail(f"LFO dashboard is missing control visualization input: {lfo_control}")\nif "DEPTH " not in EDITOR or "RANDOM " not in EDITOR or "MODEL PREVIEW" not in EDITOR:\n    fail("LFO dashboard must disclose depth, randomness and preview-only status")\n\nif "SRC " in EDITOR or "DST " in EDITOR:
+for lfo_control in ["_amount", "_randomness", "_phase", "_rate", "_sync"]:
+    if f"lfo1{lfo_control}" not in EDITOR or f"lfo2{lfo_control}" not in EDITOR:
+        fail(f"LFO dashboard is missing control visualization input: {lfo_control}")
+if "DEPTH " not in EDITOR or "RANDOM " not in EDITOR or "MODEL PREVIEW" not in EDITOR:
+    fail("LFO dashboard must disclose depth, randomness and preview-only status")
+
+if "SRC " in EDITOR or "DST " in EDITOR:
     fail("MATRIX overview should show readable source and destination names, not numeric indices")
 
 print("PASS: all editor pages and visual dashboards are present")
