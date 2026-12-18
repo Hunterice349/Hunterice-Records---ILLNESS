@@ -239,52 +239,68 @@ namespace
                             const IllnessAudioProcessor& processor)
     {
         drawPreviewFrame(g, area, "MATRIX  /  EIGHT ROUTING SLOTS");
-        auto inner = area.reduced(14.0f, 32.0f);
-        const auto rowH = inner.getHeight() / 8.0f;
+        auto inner = area.reduced(14.0f, 30.0f);
+        const auto columnGap = 18.0f;
+        const auto rowGap = 4.0f;
+        const auto columnWidth = (inner.getWidth() - columnGap) * 0.5f;
+        const auto rowHeight = (inner.getHeight() - rowGap * 3.0f) * 0.25f;
         const juce::StringArray sourceNames { "Off", "LFO 1", "LFO 2", "AMP ENV", "FILTER ENV", "PARANOIA", "INSTABILITY" };
         const juce::StringArray targetNames { "Off", "GAS / Cutoff", "HALLUCINATION / Resonance",
             "SUFFOCATION / Filter Drive", "CHOKING / Filter Env", "PRESSURE / Filter FM",
             "OBSTRUCTION / Mode Blend", "AGGRESSION / Self Osc", "REPETITION / Delay Feedback",
             "HAUNTED / Delay Wet", "BRUTALITY / Distortion Drive", "CONTAMINATION / Distortion Wet",
             "FLESH / Pitch", "POSSESSION / Osc Balance", "MALFORMATION / Wave Shape", "MUTILATION / Oscillator FM" };
+
         for (int slot = 0; slot < 8; ++slot)
         {
+            const auto column = slot / 4;
+            const auto row = slot % 4;
+            const auto x = inner.getX() + (float) column * (columnWidth + columnGap);
+            const auto y = inner.getY() + (float) row * (rowHeight + rowGap);
             const auto source = juce::jlimit(0, sourceNames.size() - 1,
                 juce::roundToInt(readParameter(processor, "matrix" + juce::String(slot + 1) + "_source")));
             const auto target = juce::jlimit(0, targetNames.size() - 1,
                 juce::roundToInt(readParameter(processor, "matrix" + juce::String(slot + 1) + "_destination")));
             const auto depth = juce::jlimit(-1.0f, 1.0f,
                 readParameter(processor, "matrix" + juce::String(slot + 1) + "_depth"));
-            const auto y = inner.getY() + rowH * (float) slot;
+
+            g.setColour(panelColour.brighter(0.18f));
+            g.fillRoundedRectangle(x, y, columnWidth, rowHeight, 3.0f);
             g.setColour(mutedColour);
-            g.setFont(juce::Font(juce::FontOptions(10.0f)));
-            g.drawText("R" + juce::String(slot + 1), inner.getX(), (int) y, 24, (int) rowH,
-                       juce::Justification::centredLeft);
-            const auto barX = inner.getX() + 34.0f;
-            const auto barW = inner.getWidth() * 0.28f;
-            g.setColour(panelColour.brighter(0.35f));
-            g.fillRoundedRectangle(barX, y + rowH * 0.3f, barW, rowH * 0.36f, 2.0f);
-            g.setColour(accentColour);
+            g.setFont(juce::Font(juce::FontOptions(10.0f, juce::Font::bold)));
+            g.drawText("R" + juce::String(slot + 1), (int) x + 5, (int) y,
+                       24, (int) rowHeight, juce::Justification::centredLeft);
+
+            const auto barX = x + 32.0f;
+            const auto barW = juce::jmin(76.0f, columnWidth * 0.19f);
+            const auto barY = y + rowHeight * 0.39f;
+            const auto barH = juce::jmax(3.0f, rowHeight * 0.22f);
             const auto mid = barX + barW * 0.5f;
+            g.setColour(panelColour.brighter(0.55f));
+            g.fillRoundedRectangle(barX, barY, barW, barH, 2.0f);
+            g.setColour(accentColour);
             g.fillRoundedRectangle(depth >= 0.0f ? mid : mid + depth * barW * 0.5f,
-                                   y + rowH * 0.3f, std::abs(depth) * barW * 0.5f,
-                                   rowH * 0.36f, 2.0f);
-            g.setColour(textColour);
+                                   barY, std::abs(depth) * barW * 0.5f, barH, 2.0f);
+
+            const auto depthWidth = 48;
+            const auto textX = barX + barW + 8.0f;
+            const auto textWidth = juce::jmax(30.0f, x + columnWidth - textX - (float) depthWidth - 8.0f);
             const auto routeName = source == 0 || target == 0 ? "OFF" :
-                (sourceNames[source] + "  >  " + targetNames[target]);
+                (sourceNames[source] + " > " + targetNames[target]);
             const auto depthLabel = (depth > 0.0f ? "+" : "")
                 + juce::String(depth * 100.0f, 0) + "%";
-            auto labelArea = juce::Rectangle<int>(
-                (int) (barX + barW + 12.0f), (int) y,
-                juce::roundToInt(inner.getRight() - barX - barW - 14.0f), (int) rowH);
-            auto depthArea = labelArea.removeFromRight(54);
-            auto routeArea = labelArea.withTrimmedRight(4);
-            g.drawText(routeName, routeArea, juce::Justification::centredLeft);
+            g.setColour(textColour);
+            g.setFont(juce::Font(juce::FontOptions(10.0f)));
+            g.drawFittedText(routeName,
+                juce::Rectangle<int>((int) textX, (int) y, (int) textWidth, (int) rowHeight),
+                juce::Justification::centredLeft, 1);
             g.setColour(mutedColour);
-            g.drawText(depthLabel, depthArea, juce::Justification::centredRight);
+            g.drawText(depthLabel,
+                juce::Rectangle<int>((int) (x + columnWidth - (float) depthWidth - 5.0f),
+                                     (int) y, depthWidth, (int) rowHeight),
+                juce::Justification::centredRight);
         }
     }
-
     void drawFxOverview(juce::Graphics& g, juce::Rectangle<float> area,
                         const IllnessAudioProcessor& processor)
     {
