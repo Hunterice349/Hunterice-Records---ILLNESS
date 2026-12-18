@@ -254,6 +254,81 @@ void IllnessAudioProcessorEditor::addSlider(const juce::String& page, const juce
     control->slider.setColour(juce::Slider::textBoxBackgroundColourId, panelColour);
     control->sliderAttachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
         audioProcessor.parameters, id, control->slider);
+
+    // Keep the plugin's own value box explicit about units. The attachment's
+    // callbacks are replaced only for display/parsing; the attached raw value
+    // and APVTS automation remain unchanged.
+    juce::String suffix;
+    int decimals = 2;
+    if (id == "filter_cutoff" || id == "ring_mod_frequency")
+    {
+        suffix = " Hz";
+        decimals = 0;
+    }
+    else if (id == "filter_fm_rate" || id == "chorus_rate"
+             || id == "lfo1_rate" || id == "lfo2_rate")
+        suffix = " Hz";
+    else if (id == "amp_attack" || id == "amp_decay" || id == "amp_release"
+             || id == "filter_attack" || id == "filter_decay" || id == "filter_release"
+             || id == "lfo1_delay" || id == "lfo2_delay")
+        suffix = " s";
+    else if (id == "reverb_predelay" || id == "delay_time"
+             || id == "compressor_attack" || id == "compressor_release")
+    {
+        suffix = " ms";
+        decimals = 0;
+    }
+    else if (id == "unison_detune")
+    {
+        suffix = " cents";
+        decimals = 1;
+    }
+    else if (id == "unison_voices" || id == "chorus_voices")
+    {
+        suffix = " voices";
+        decimals = 0;
+    }
+    else if (id == "lfo1_phase" || id == "lfo2_phase")
+    {
+        suffix = " deg";
+        decimals = 0;
+    }
+    else if (id == "compressor_threshold" || id == "compressor_makeup")
+        suffix = " dB";
+    else if (id == "compressor_ratio")
+    {
+        suffix = ":1";
+        decimals = 1;
+    }
+    else if (id == "illness_level" || id == "osc2_level" || id == "osc_balance"
+             || id == "wave_shaping" || id == "fm_amount" || id == "sub_level"
+             || id == "noise_level" || id == "analog_drift" || id == "filter_resonance"
+             || id == "filter_drive" || id == "filter_env_depth" || id == "filter_fm_amount"
+             || id == "filter_mode_blend" || id == "filter_self_osc" || id == "amp_sustain"
+             || id == "trauma_curve" || id == "ring_mod_amount" || id == "wavefold_amount"
+             || id == "random_pitch_amount" || id == "nonlinear_drive" || id == "dissociation_fm"
+             || id == "reverb_room_size" || id == "reverb_damping" || id == "reverb_wet"
+             || id == "delay_feedback" || id == "delay_width" || id == "delay_tone"
+             || id == "delay_wet" || id == "distortion_drive" || id == "distortion_tone"
+             || id == "distortion_compression" || id == "distortion_wet" || id == "chorus_depth"
+             || id == "chorus_width" || id == "chorus_wet" || id == "filter_sustain"
+             || id == "final_fx_wet" || id == "final_saturation" || id == "final_soft_clip"
+             || id == "master_output" || id == "master_limiter"
+             || id == "lfo1_amount" || id == "lfo1_randomness" || id == "lfo1_shape"
+             || id == "lfo2_amount" || id == "lfo2_randomness" || id == "lfo2_shape")
+    {
+        suffix = "%";
+        decimals = 0;
+    }
+
+    control->slider.textFromValueFunction = [suffix, decimals](double value)
+    {
+        return juce::String(value, decimals) + suffix;
+    };
+    control->slider.valueFromTextFunction = [](const juce::String& text)
+    {
+        return text.getDoubleValue();
+    };
     addAndMakeVisible(control->label);
     addAndMakeVisible(control->slider);
     controls.push_back(std::move(control));
