@@ -352,6 +352,11 @@ juce::AudioProcessorValueTreeState::ParameterLayout IllnessAudioProcessor::creat
     addFloat("filter_cutoff", "GAS", { 20.0f, 20000.0f, 0.0f, 0.35f }, 12000.0f);
     addFloat("filter_resonance", "HALLUCINATION", { 0.1f, 1.0f }, 0.2f);
     addFloat("filter_drive", "SUFFOCATION", { 0.0f, 1.0f }, 0.0f);
+    addFloat("filter_env_depth", "CHOKING", { 0.0f, 1.0f }, 0.0f);
+    addFloat("filter_fm_amount", "PRESSURE", { 0.0f, 1.0f }, 0.0f);
+    addFloat("filter_fm_rate", "FILTER FM RATE", { 0.05f, 20.0f }, 0.5f);
+    addFloat("filter_mode_blend", "OBSTRUCTION", { 0.0f, 1.0f }, 1.0f);
+    addFloat("filter_self_osc", "AGGRESSION", { 0.0f, 1.0f }, 0.0f);
     addFloat("amp_attack", "PANIC", { 0.001f, 5.0f }, 0.01f);
     addFloat("amp_decay", "DECAY OF FLESH", { 0.001f, 5.0f }, 0.4f);
     addFloat("amp_sustain", "DESPAIR", { 0.0f, 1.0f }, 0.7f);
@@ -369,6 +374,16 @@ void IllnessAudioProcessor::prepareToPlay(double sampleRate, int)
     filterDriveSmoother.reset(sampleRate, 0.02);
     masterOutputSmoother.reset(sampleRate, 0.02);
     filterModeSmoother.reset(sampleRate, 0.01);
+    filterEnvDepthSmoother.reset(sampleRate, 0.02);
+    filterFmAmountSmoother.reset(sampleRate, 0.02);
+    filterFmRateSmoother.reset(sampleRate, 0.02);
+    filterModeBlendSmoother.reset(sampleRate, 0.02);
+    filterAggressionSmoother.reset(sampleRate, 0.02);
+    filterEnvelope.setSampleRate(sampleRate);
+    filterEnvelope.reset();
+    heldMidiNotes = {};
+    activeMidiNoteCount = 0;
+    filterFmPhase = 0.0f;
     // Initialize from the current APVTS state, including restored project values.
     filterCutoffSmoother.setCurrentAndTargetValue(
         parameters.getRawParameterValue("filter_cutoff")->load());
@@ -380,6 +395,11 @@ void IllnessAudioProcessor::prepareToPlay(double sampleRate, int)
         parameters.getRawParameterValue("master_output")->load());
     const auto initialMode = parameters.getRawParameterValue("filter_type")->load();
     filterModeSmoother.setCurrentAndTargetValue(initialMode);
+    filterEnvDepthSmoother.setCurrentAndTargetValue(parameters.getRawParameterValue("filter_env_depth")->load());
+    filterFmAmountSmoother.setCurrentAndTargetValue(parameters.getRawParameterValue("filter_fm_amount")->load());
+    filterFmRateSmoother.setCurrentAndTargetValue(parameters.getRawParameterValue("filter_fm_rate")->load());
+    filterModeBlendSmoother.setCurrentAndTargetValue(parameters.getRawParameterValue("filter_mode_blend")->load());
+    filterAggressionSmoother.setCurrentAndTargetValue(parameters.getRawParameterValue("filter_self_osc")->load());
     juce::dsp::ProcessSpec spec { sampleRate, 512, (juce::uint32) getTotalNumOutputChannels() };
     const juce::dsp::StateVariableTPTFilterType types[] = {
         juce::dsp::StateVariableTPTFilterType::lowpass,
@@ -410,6 +430,37 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
 
     buffer.clear();
 
+    // Update the shared filter-envelope gate from MIDI note transitions.
+    // Per-channel note tracking prevents one released note from closing the envelope
+    // while other notes remain held.
+    for (const auto metadata : midi)
+    {
+        const auto message = metadata.getMessage();
+        if (message.isNoteOn())
+        {
+            const int channel = juce::jlimit(1, 16, message.getChannel()) - 1;
+            const int note = juce::jlimit(0, 127, message.getNoteNumber());
+            if (!heldMidiNotes[(size_t) channel][(size_t) note])
+            {
+                heldMidiNotes[(size_t) channel][(size_t) note] = true;
+                if (++activeMidiNoteCount == 1)
+                    filterEnvelope.noteOn();
+            }
+        }
+        else if (message.isNoteOff() || (message.isNoteOn() && message.getVelocity() <= 0.0f))
+        {
+            const int channel = juce::jlimit(1, 16, message.getChannel()) - 1;
+            const int note = juce::jlimit(0, 127, message.getNoteNumber());
+            if (heldMidiNotes[(size_t) channel][(size_t) note])
+            {
+                heldMidiNotes[(size_t) channel][(size_t) note] = false;
+                activeMidiNoteCount = juce::jmax(0, activeMidiNoteCount - 1);
+                if (activeMidiNoteCount == 0)
+                    filterEnvelope.noteOff();
+            }
+        }
+    }
+
     // Preserve the most recent pitch-wheel position for voices created later.
     // Active voices still receive the MIDI event through Synthesiser::renderNextBlock.
     for (const auto metadata : midi)
@@ -425,12 +476,24 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
 
     synthesiser.renderNextBlock(buffer, midi, 0, buffer.getNumSamples());
 
+    juce::ADSR::Parameters filterEnvParameters;
+    filterEnvParameters.attack = juce::jlimit(0.001f, 5.0f, parameters.getRawParameterValue("amp_attack")->load());
+    filterEnvParameters.decay = juce::jlimit(0.001f, 5.0f, parameters.getRawParameterValue("amp_decay")->load());
+    filterEnvParameters.sustain = juce::jlimit(0.0f, 1.0f, parameters.getRawParameterValue("amp_sustain")->load());
+    filterEnvParameters.release = juce::jlimit(0.001f, 10.0f, parameters.getRawParameterValue("amp_release")->load());
+    filterEnvelope.setParameters(filterEnvParameters);
+
     filterCutoffSmoother.setTargetValue(parameters.getRawParameterValue("filter_cutoff")->load());
     filterResonanceSmoother.setTargetValue(parameters.getRawParameterValue("filter_resonance")->load());
     filterDriveSmoother.setTargetValue(parameters.getRawParameterValue("filter_drive")->load());
     masterOutputSmoother.setTargetValue(parameters.getRawParameterValue("master_output")->load());
     filterModeSmoother.setTargetValue(
         juce::jlimit(0.0f, 3.0f, parameters.getRawParameterValue("filter_type")->load()));
+    filterEnvDepthSmoother.setTargetValue(parameters.getRawParameterValue("filter_env_depth")->load());
+    filterFmAmountSmoother.setTargetValue(parameters.getRawParameterValue("filter_fm_amount")->load());
+    filterFmRateSmoother.setTargetValue(parameters.getRawParameterValue("filter_fm_rate")->load());
+    filterModeBlendSmoother.setTargetValue(parameters.getRawParameterValue("filter_mode_blend")->load());
+    filterAggressionSmoother.setTargetValue(parameters.getRawParameterValue("filter_self_osc")->load());
 
     for (int sample = 0; sample < buffer.getNumSamples(); ++sample)
     {
@@ -440,10 +503,25 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
         const auto drive = juce::jlimit(0.0f, 1.0f, filterDriveSmoother.getNextValue());
         const auto output = juce::jlimit(0.0f, 1.0f, masterOutputSmoother.getNextValue());
         const auto filterMode = juce::jlimit(0.0f, 3.0f, filterModeSmoother.getNextValue());
+        const auto envDepth = filterEnvDepthSmoother.getNextValue();
+        const auto fmAmount = filterFmAmountSmoother.getNextValue();
+        const auto fmRate = filterFmRateSmoother.getNextValue();
+        const auto modeBlend = filterModeBlendSmoother.getNextValue();
+        const auto aggression = filterAggressionSmoother.getNextValue();
+        const auto envValue = filterEnvelope.getNextSample();
+        filterFmPhase += juce::MathConstants<float>::twoPi * fmRate / (float) currentSampleRate;
+        if (filterFmPhase >= juce::MathConstants<float>::twoPi)
+            filterFmPhase -= juce::MathConstants<float>::twoPi;
+        const auto fmOctaves = std::sin(filterFmPhase) * fmAmount * 2.0f;
+        const auto envOctaves = envValue * envDepth * 4.0f;
+        const auto modulatedCutoff = juce::jlimit(20.0f, (float) currentSampleRate * 0.45f,
+            cutoff * std::pow(2.0f, fmOctaves + envOctaves));
+        const auto drivenResonance = juce::jlimit(0.1f, 0.999f,
+            resonance + aggression * (1.0f - resonance) * 0.98f);
         for (auto& activeFilter : filters)
         {
-            activeFilter.setCutoffFrequency(cutoff);
-            activeFilter.setResonance(resonance);
+            activeFilter.setCutoffFrequency(modulatedCutoff);
+            activeFilter.setResonance(drivenResonance);
         }
 
         for (int channel = 0; channel < buffer.getNumChannels(); ++channel)
@@ -457,8 +535,10 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
             const auto modeIndex = juce::jlimit(0, 2, (int) std::floor(filterMode));
             const auto modeFraction = filterMode - (float) modeIndex;
             const std::array<float, 4> modeOutputs { low, high, band, dry - band };
-            value = modeOutputs[modeIndex]
-                  + (modeOutputs[modeIndex + 1] - modeOutputs[modeIndex]) * modeFraction;
+            auto filtered = modeOutputs[modeIndex]
+                          + (modeOutputs[modeIndex + 1] - modeOutputs[modeIndex]) * modeFraction;
+            // OBSTRUCTION blends the selected filter response with its unfiltered input.
+            value = dry + (filtered - dry) * modeBlend;
             buffer.setSample(channel, sample, value * output);
         }
     }
