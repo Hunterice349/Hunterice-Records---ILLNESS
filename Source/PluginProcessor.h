@@ -33,6 +33,10 @@ private:
     juce::Synthesiser synthesiser;
     juce::dsp::StateVariableTPTFilter<float> filter;
     double currentSampleRate = 44100.0;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> filterCutoffSmoother;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> filterResonanceSmoother;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> filterDriveSmoother;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> masterOutputSmoother;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(IllnessAudioProcessor)
 };
