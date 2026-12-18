@@ -162,7 +162,14 @@ public:
         dcBlockerOutput = 0.0f;
         dcBlockerCoefficient = std::exp(-twoPi * 2.0f / (float) getSampleRate());
         ringModPhase = random.nextFloat();
-        randomPitchTarget = 0.0f;
+        // Start PARANOIA on the first note sample instead of leaving it silent
+        // until the first 4 Hz sample-and-hold tick (250 ms after note-on).
+        const auto initialRandomPitchDepth = juce::jlimit(0.0f, 1.0f,
+            randomPitchAmount.get()
+            + matrixOscillatorModulation[6].load(std::memory_order_relaxed));
+        randomPitchTarget = (random.nextFloat() * 2.0f - 1.0f)
+                          * initialRandomPitchDepth * 12.0f;
+        randomPitchOffsetSmoother.setTargetValue(randomPitchTarget);
         noteVelocity = velocity;
         for (auto& p : phase1) p = random.nextFloat();
         for (auto& p : phase2) p = random.nextFloat();
