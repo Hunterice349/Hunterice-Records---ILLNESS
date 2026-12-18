@@ -1684,6 +1684,13 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
         {
             const auto dry = finalDryBuffer.getSample(channel, sample);
             auto value = dry + (buffer.getSample(channel, sample) - dry) * wetMix;
+
+            // The upstream voice guard cannot catch invalid values introduced by
+            // reverb, delay, chorus or compression. Sanitize at the final bus
+            // before nonlinear processing and before peak detection.
+            if (!std::isfinite(value))
+                value = 0.0f;
+
             if (saturation > 0.0001f)
             {
                 const auto driveAmount = 1.0f + saturation * 12.0f;
@@ -1695,8 +1702,11 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
                 const auto clipped = std::tanh(value * 1.5f) / std::tanh(1.5f);
                 value += (clipped - value) * softClip;
             }
-            buffer.setSample(channel, sample, value * outputGain);
-            peak = juce::jmax(peak, std::abs(value * outputGain));
+
+            const auto outputSample = value * outputGain;
+            const auto safeOutputSample = std::isfinite(outputSample) ? outputSample : 0.0f;
+            buffer.setSample(channel, sample, safeOutputSample);
+            peak = juce::jmax(peak, std::abs(safeOutputSample));
         }
 
         if (limiterEnabled)
