@@ -164,7 +164,8 @@ public:
 
         for (int i = 0; i < numSamples; ++i)
         {
-            // Keep analog drift speed consistent at every host sample rate (0.25 Hz).\n            driftPhase += (twoPi * 0.25f) / (float) getSampleRate();
+            // Keep analog drift speed consistent at every host sample rate (0.25 Hz).
+            driftPhase += (twoPi * 0.25f) / (float) getSampleRate();
             if (driftPhase >= twoPi) driftPhase -= twoPi;
             const auto pitchDrift = 1.0f + std::sin(driftPhase) * driftAmount * 0.0015f;
             const auto bend = pitchBendSmoother.getNextValue();
