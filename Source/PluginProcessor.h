@@ -68,6 +68,7 @@ private:
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> filterAggressionSmoother;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> envelopeCurveSmoother;
     juce::ADSR filterEnvelope;
+    juce::ADSR matrixAmpEnvelope;
     std::array<std::array<uint8_t, 128>, 16> heldMidiNotes {};
     std::array<std::array<uint8_t, 128>, 16> sustainedMidiNotes {};
     std::array<bool, 16> sustainPedalDown {};
@@ -127,6 +128,10 @@ private:
     std::array<juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear>, 2> lfoDelaySmoothers;
     std::array<juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear>, 2> lfoPhaseSmoothers;
     juce::Random lfoRandom;
+    std::array<juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear>, 8> matrixDepthSmoothers;
+    std::array<float, 8> matrixRandomValues {};
+    float matrixRandomPhase = 0.0f;
+    float matrixInstabilityPhase = 0.0f;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(IllnessAudioProcessor)
 };
