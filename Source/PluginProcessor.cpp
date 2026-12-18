@@ -722,6 +722,7 @@ void IllnessAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock
         const auto initialDestination = (int) matrixDestinationParams[(size_t) slot]->load(std::memory_order_relaxed);
         matrixActiveDestinations[(size_t) slot] = initialDestination;
         matrixPreviousDestinations[(size_t) slot] = initialDestination;
+        matrixQueuedDestinations[(size_t) slot] = initialDestination;
         matrixDestinationFades[(size_t) slot].reset(sampleRate, 0.02);
         matrixDestinationFades[(size_t) slot].setCurrentAndTargetValue(1.0f);
     }
@@ -1209,13 +1210,24 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
             const auto requestedDestination = (int) matrixDestinationParams[(size_t) slot]->load(std::memory_order_relaxed);
             auto& activeDestination = matrixActiveDestinations[(size_t) slot];
             auto& previousDestination = matrixPreviousDestinations[(size_t) slot];
+            auto& queuedDestination = matrixQueuedDestinations[(size_t) slot];
             auto& destinationFade = matrixDestinationFades[(size_t) slot];
             if (requestedDestination != activeDestination)
             {
-                previousDestination = activeDestination;
-                activeDestination = requestedDestination;
-                destinationFade.setCurrentAndTargetValue(0.0f);
-                destinationFade.setTargetValue(1.0f);
+                if (destinationFade.isSmoothing())
+                {
+                    // Do not interrupt an in-flight crossfade: remember the latest
+                    // automation value and transition to it after this fade completes.
+                    queuedDestination = requestedDestination;
+                }
+                else
+                {
+                    previousDestination = activeDestination;
+                    activeDestination = requestedDestination;
+                    queuedDestination = requestedDestination;
+                    destinationFade.setCurrentAndTargetValue(0.0f);
+                    destinationFade.setTargetValue(1.0f);
+                }
             }
             const auto destinationBlend = destinationFade.getNextValue();
             const auto depth = matrixDepthSmoothers[(size_t) slot].getNextValue();
@@ -1264,7 +1276,16 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
                 applyDestination(previousDestination, modulation * (1.0f - destinationBlend));
             applyDestination(activeDestination, modulation * destinationBlend);
             if (destinationBlend >= 1.0f)
+            {
                 previousDestination = activeDestination;
+                if (queuedDestination != activeDestination)
+                {
+                    previousDestination = activeDestination;
+                    activeDestination = queuedDestination;
+                    destinationFade.setCurrentAndTargetValue(0.0f);
+                    destinationFade.setTargetValue(1.0f);
+                }
+            }
         }
         // Voices have already rendered this block. Only the final sample's
         // matrix values can be consumed by the next block, so publish once per
