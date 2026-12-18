@@ -451,7 +451,6 @@ void IllnessAudioProcessor::prepareToPlay(double sampleRate, int)
         lfoRandomnessSmoothers[(size_t) lfo].reset(sampleRate, 0.02);
         lfoShapeSmoothers[(size_t) lfo].reset(sampleRate, 0.02);
         lfoDelaySmoothers[(size_t) lfo].reset(sampleRate, 0.02);
-        const auto suffix = juce::String(lfo + 1);
         lfoRateSmoothers[(size_t) lfo].setCurrentAndTargetValue(parameters.getRawParameterValue("lfo" + suffix + "_rate")->load());
         lfoAmountSmoothers[(size_t) lfo].setCurrentAndTargetValue(parameters.getRawParameterValue("lfo" + suffix + "_amount")->load());
         lfoRandomnessSmoothers[(size_t) lfo].setCurrentAndTargetValue(parameters.getRawParameterValue("lfo" + suffix + "_randomness")->load());
