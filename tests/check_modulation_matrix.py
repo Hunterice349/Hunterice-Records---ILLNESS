@@ -40,13 +40,17 @@ if len(processor_sources) != 7:
 if len(processor_destinations) != 16:
     fail(f"Expected Off + 15 destinations, found {len(processor_destinations)}")
 
-for slot in range(1, 9):
-    for suffix in ("source", "destination", "depth"):
-        parameter_id = f'matrix{slot}_{suffix}'
-        if f'"{parameter_id}"' not in PROCESSOR:
-            fail(f"Missing APVTS parameter {parameter_id}")
-        if parameter_id not in EDITOR:
-            fail(f"Missing editor attachment for {parameter_id}")
+# Both processor and editor construct all eight parameter IDs from the
+# slot number; verify the shared construction pattern and the complete 1..8 loop.
+for source in (PROCESSOR, EDITOR):
+    if '"matrix" + suffix + "_source"' not in source:
+        fail("Missing MATRIX source parameter/attachment construction")
+    if '"matrix" + suffix + "_destination"' not in source:
+        fail("Missing MATRIX destination parameter/attachment construction")
+    if '"matrix" + suffix + "_depth"' not in source:
+        fail("Missing MATRIX depth parameter/attachment construction")
+    if "slot <= 8" not in source and "slot < 8" not in source:
+        fail("MATRIX construction does not cover all eight slots")
 
 for destination in range(1, 16):
     if not re.search(rf'case\s+{destination}\s*:', PROCESSOR):
