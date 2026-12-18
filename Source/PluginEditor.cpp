@@ -434,6 +434,8 @@ void IllnessAudioProcessorEditor::paint(juce::Graphics& g)
     const auto uiScale = juce::jlimit(0.7f, 2.0f,
         juce::jmin((float) getWidth() / 1160.0f, (float) getHeight() / 900.0f));
     g.addTransform(juce::AffineTransform::scale(uiScale));
+    constexpr float designWidth = 1160.0f;
+    constexpr float designHeight = 900.0f;
     g.fillAll(backgroundColour);
     g.setColour(accentColour);
     g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(10.0f), 16.0f, 2.0f);
@@ -448,7 +450,7 @@ void IllnessAudioProcessorEditor::paint(juce::Graphics& g)
 
     g.setColour(panelColour);
     g.fillRoundedRectangle(juce::Rectangle<float>(22.0f, 132.0f,
-                              (float) getWidth() - 44.0f, (float) getHeight() - 154.0f), 12.0f);
+                              designWidth - 44.0f, designHeight - 154.0f), 12.0f);
     g.setColour(accentColour.withAlpha(0.65f));
     g.drawRoundedRectangle(juce::Rectangle<float>(22.0f, 132.0f,
                               (float) getWidth() - 44.0f, (float) getHeight() - 154.0f), 12.0f, 1.0f);
@@ -458,13 +460,13 @@ void IllnessAudioProcessorEditor::paint(juce::Graphics& g)
 
     const int left = 40;
     const int top = 184;
-    const int areaW = getWidth() - 80;
-    const int areaH = getHeight() - 224;
+    const int areaW = 1160 - 80;
+    const int areaH = 900 - 224;
     const int cellH = areaH / 6;
     if (pageNames[activePage] == "LFO")
     {
         const auto cardY = (float) (top + cellH * 4 + 8);
-        const auto cardH = (float) getHeight() - cardY - 30.0f;
+        const auto cardH = designHeight - cardY - 30.0f;
         const auto cardW = ((float) areaW - 16.0f) * 0.5f;
         for (int lfo = 1; lfo <= 2; ++lfo)
         {
