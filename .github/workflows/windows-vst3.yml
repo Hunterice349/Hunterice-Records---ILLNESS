@@ -24,6 +24,8 @@ jobs:
         run: python tests/check_psychosis_engine.py
       - name: AFTERMATH and FINAL DECAY Regression Audit
         run: python tests/check_aftermath_engine.py
+      - name: Windows Installer Safety Regression Audit
+        run: python tests/check_installer.py
 
       - name: Configure
         run: cmake -S . -B build -A x64
