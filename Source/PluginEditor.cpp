@@ -274,12 +274,14 @@ namespace
                 (sourceNames[source] + "  >  " + targetNames[target]);
             const auto depthLabel = (depth > 0.0f ? "+" : "")
                 + juce::String(depth * 100.0f, 0) + "%";
-            const auto labelArea = juce::Rectangle<int>(
+            auto labelArea = juce::Rectangle<int>(
                 (int) (barX + barW + 12.0f), (int) y,
                 juce::roundToInt(inner.getRight() - barX - barW - 14.0f), (int) rowH);
-            g.drawText(routeName, labelArea.withTrimmedRight(58), juce::Justification::centredLeft);
+            auto depthArea = labelArea.removeFromRight(54);
+            auto routeArea = labelArea.withTrimmedRight(4);
+            g.drawText(routeName, routeArea, juce::Justification::centredLeft);
             g.setColour(mutedColour);
-            g.drawText(depthLabel, labelArea.removeFromRight(54), juce::Justification::centredRight);
+            g.drawText(depthLabel, depthArea, juce::Justification::centredRight);
         }
     }
 
