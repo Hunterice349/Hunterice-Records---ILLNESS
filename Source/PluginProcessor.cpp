@@ -1031,9 +1031,14 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
                 {
                     ++heldCount;
                     if (++activeMidiNoteCount == 1)
+                    {
                         filterEnvelope.noteOn();
-                    if (activeMidiNoteCount == 1)
                         matrixAmpEnvelope.noteOn();
+                        // RELAPSE is a note-triggered LFO fade-in: restart its
+                        // delay only when a new MIDI phrase begins, not for
+                        // every additional note in an already-held chord.
+                        lfoDelayElapsed = {};
+                    }
                 }
             }
             else if (nextMidiMessage.isNoteOff())
