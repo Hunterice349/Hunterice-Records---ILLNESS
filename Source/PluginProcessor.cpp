@@ -716,6 +716,7 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
     reverbRoomSmoother.setTargetValue(parameters.getRawParameterValue("reverb_room_size")->load());
     reverbDecaySmoother.setTargetValue(parameters.getRawParameterValue("reverb_decay")->load());
     reverbDampingSmoother.setTargetValue(parameters.getRawParameterValue("reverb_damping")->load());
+    reverbPreDelaySmoother.setTargetValue(parameters.getRawParameterValue("reverb_predelay")->load());
     reverbWetSmoother.setTargetValue(parameters.getRawParameterValue("reverb_wet")->load());
     delayFeedbackSmoother.setTargetValue(parameters.getRawParameterValue("delay_feedback")->load());
     delayTimeSmoother.setTargetValue(parameters.getRawParameterValue("delay_time")->load());
