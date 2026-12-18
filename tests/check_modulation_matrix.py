@@ -178,7 +178,7 @@ if PROCESSOR.count("matrixOscillatorModulation[0].store") != 1:
 # be smoothed there, and affect the intended synthesis controls. The current
 # architecture deliberately publishes the block-end value for the next block;
 # this is bounded block latency, not sample-accurate zero-latency modulation.
-voice_block = PROCESSOR[:PROCESSOR.index("class IllnessAudioProcessor")]
+voice_block = PROCESSOR[:PROCESSOR.index("IllnessAudioProcessor::IllnessAudioProcessor")]
 for required in (
     "matrixPitchSmoother.setTargetValue(matrixOscillatorModulation[0].load",
     "matrixBalanceSmoother.setTargetValue(matrixOscillatorModulation[1].load",
