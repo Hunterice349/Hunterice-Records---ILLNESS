@@ -37,8 +37,8 @@ if processor_destinations != editor_destinations:
     fail("MATRIX destination choices differ between processor and editor")
 if len(processor_sources) != 7:
     fail(f"Expected 7 sources including Off, found {len(processor_sources)}")
-if len(processor_destinations) != 16:
-    fail(f"Expected Off + 15 destinations, found {len(processor_destinations)}")
+if len(processor_destinations) != 21:
+    fail(f"Expected Off + 20 destinations, found {len(processor_destinations)}")
 
 # Choice indices are serialized in DAW projects. Matching UI and DSP lists is
 # not enough: reordering both lists would silently redirect old saved routes.
@@ -51,7 +51,8 @@ expected_destinations = [
     "AGGRESSION / Self Osc", "REPETITION / Delay Feedback", "HAUNTED / Delay Wet",
     "BRUTALITY / Distortion Drive", "CONTAMINATION / Distortion Wet",
     "FLESH / Pitch (±24 semitones)", "POSSESSION / Osc Balance", "MALFORMATION / Wave Shape",
-    "MUTILATION / Oscillator FM",
+    "MUTILATION / Oscillator FM", "MADNESS / Ring Mod", "DISTORTED REALITY / Wavefold",
+    "PARANOIA / Random Pitch", "DEGENERATION / Nonlinear Drive", "DISSOCIATION / FM",
 ]
 if processor_sources != expected_sources:
     fail("MATRIX source choice indices changed; preserve saved project compatibility")
@@ -70,7 +71,7 @@ for source in (PROCESSOR, EDITOR):
     if "slot <= 8" not in source and "slot < 8" not in source:
         fail("MATRIX construction does not cover all eight slots")
 
-for destination in range(1, 16):
+for destination in range(1, 21):
     if not re.search(rf'case\s+{destination}\s*:', PROCESSOR):
         fail(f"Destination index {destination} has no DSP route")
 
@@ -102,6 +103,11 @@ expected_routes = {
     13: "matrixOscBalance += amount * 0.5f",
     14: "matrixOscShaping += amount * 0.5f",
     15: "matrixOscFm += amount * 0.5f",
+    16: "matrixRingMod += amount * 0.5f",
+    17: "matrixWavefold += amount * 0.5f",
+    18: "matrixRandomPitch += amount * 0.5f",
+    19: "matrixNonlinearDrive += amount * 0.5f",
+    20: "matrixDissociationFm += amount * 0.5f",
 }
 for index, expression in expected_routes.items():
     if f"case {index}:" not in route_body or expression not in route_body:
@@ -274,7 +280,7 @@ if "const auto multiplier = syncMultipliers[lowerIndex]" not in PROCESSOR:
 if "(smoothedHostBpm / 60.0f) * multiplier" not in PROCESSOR:
     fail("Tempo-synced LFO must derive rate from smoothed host BPM")
 
-if "std::array<std::atomic<float>, 4> matrixOscillatorModulation" not in HEADER:
+if "std::array<std::atomic<float>, 9> matrixOscillatorModulation" not in HEADER:
     fail("Oscillator modulation bridge is missing")
 if "matrixOscillatorModulation" not in PROCESSOR:
     fail("Oscillator modulation bridge is not used by the processor")
@@ -286,7 +292,7 @@ if "if (sample == buffer.getNumSamples() - 1)" not in PROCESSOR:
 if PROCESSOR.count("matrixOscillatorModulation[0].store") != 1:
     fail("Unexpected duplicate oscillator matrix publication")
 
-# All four oscillator destinations must cross the bridge into the active voice,
+# Oscillator and PSYCHOSIS destinations cross the bridge into active voices,
 # be smoothed there, and affect the intended synthesis controls. The current
 # architecture deliberately publishes the block-end value for the next block;
 # this is bounded block latency, not sample-accurate zero-latency modulation.
@@ -296,10 +302,20 @@ for required in (
     "matrixBalanceSmoother.setTargetValue(matrixOscillatorModulation[1].load",
     "matrixShapingSmoother.setTargetValue(matrixOscillatorModulation[2].load",
     "matrixFmSmoother.setTargetValue(matrixOscillatorModulation[3].load",
+    "matrixRingModSmoother.setTargetValue(matrixOscillatorModulation[4].load",
+    "matrixWavefoldSmoother.setTargetValue(matrixOscillatorModulation[5].load",
+    "matrixRandomPitchSmoother.setTargetValue(matrixOscillatorModulation[6].load",
+    "matrixNonlinearDriveSmoother.setTargetValue(matrixOscillatorModulation[7].load",
+    "matrixDissociationFmSmoother.setTargetValue(matrixOscillatorModulation[8].load",
     "matrixPitchSmoother.getNextValue()",
     "matrixBalanceSmoother.getNextValue()",
     "matrixShapingSmoother.getNextValue()",
     "matrixFmSmoother.getNextValue()",
+    "matrixRingModSmoother.getNextValue()",
+    "matrixWavefoldSmoother.getNextValue()",
+    "matrixRandomPitchSmoother.getNextValue()",
+    "matrixNonlinearDriveSmoother.getNextValue()",
+    "matrixDissociationFmSmoother.getNextValue()",
     "(bend + randomPitch + matrixPitch) / 12.0f",
 ):
     if required not in voice_block:
