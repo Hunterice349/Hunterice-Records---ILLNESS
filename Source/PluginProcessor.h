@@ -126,6 +126,7 @@ private:
     std::array<juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear>, 2> lfoRateSmoothers;
     std::array<juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear>, 2> lfoSyncSmoothers;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> hostBpmSmoother;
+    float lastKnownHostBpm = 120.0f;
     std::array<juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear>, 2> lfoWaveformSmoothers;
     std::array<juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear>, 2> lfoAmountSmoothers;
     std::array<juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear>, 2> lfoRandomnessSmoothers;
