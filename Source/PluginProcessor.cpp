@@ -733,6 +733,9 @@ void IllnessAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock
         lfoDelayElapsed[(size_t) lfo] = 0.0f;
         lfoRandomValue[(size_t) lfo] = lfoRandom.nextFloat() * 2.0f - 1.0f;
         lfoRateSmoothers[(size_t) lfo].reset(sampleRate, 0.02);
+        lfoWaveformSmoothers[(size_t) lfo].reset(sampleRate, 0.02);
+        lfoWaveformSmoothers[(size_t) lfo].setCurrentAndTargetValue(
+            parameters.getRawParameterValue("lfo" + suffix + "_waveform")->load());
         lfoAmountSmoothers[(size_t) lfo].reset(sampleRate, 0.02);
         lfoRandomnessSmoothers[(size_t) lfo].reset(sampleRate, 0.02);
         lfoShapeSmoothers[(size_t) lfo].reset(sampleRate, 0.02);
@@ -997,6 +1000,7 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
     for (size_t lfo = 0; lfo < 2; ++lfo)
     {
         lfoRateSmoothers[lfo].setTargetValue(lfoRateParams[lfo]->load(std::memory_order_relaxed));
+        lfoWaveformSmoothers[lfo].setTargetValue(lfoWaveformParams[lfo]->load(std::memory_order_relaxed));
         lfoAmountSmoothers[lfo].setTargetValue(lfoAmountParams[lfo]->load(std::memory_order_relaxed));
         lfoRandomnessSmoothers[lfo].setTargetValue(lfoRandomnessParams[lfo]->load(std::memory_order_relaxed));
         lfoShapeSmoothers[lfo].setTargetValue(lfoShapeParams[lfo]->load(std::memory_order_relaxed));
@@ -1167,7 +1171,13 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
             const auto rate = lfoRateSmoothers[(size_t) lfo].getNextValue();
             const auto amount = lfoAmountSmoothers[(size_t) lfo].getNextValue();
             const auto randomness = lfoRandomnessSmoothers[(size_t) lfo].getNextValue();
-            const auto waveform = (int) lfoWaveformParams[(size_t) lfo]->load(std::memory_order_relaxed);
+            // Smooth waveform changes and crossfade adjacent shapes to avoid
+            // discontinuities when the host automates the LFO waveform selector.
+            const auto waveform = juce::jlimit(0.0f, 4.0f,
+                lfoWaveformSmoothers[(size_t) lfo].getNextValue());
+            const auto waveformLower = (int) std::floor(waveform);
+            const auto waveformUpper = juce::jmin(4, waveformLower + 1);
+            const auto waveformBlend = waveform - (float) waveformLower;
             const auto shape = lfoShapeSmoothers[(size_t) lfo].getNextValue();
             const auto delay = lfoDelaySmoothers[(size_t) lfo].getNextValue();
             const auto phaseOffset = lfoPhaseSmoothers[(size_t) lfo].getNextValue() / 360.0f;
@@ -1179,16 +1189,21 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
                 : (hostBpm / 60.0f) * syncMultipliers[juce::jlimit(0, 5, sync)];
             auto phase = lfoPhase[(size_t) lfo] + phaseOffset;
             phase -= std::floor(phase);
-            float wave = 0.0f;
-            switch (waveform)
+            const auto evaluateWaveform = [&](int waveformIndex)
             {
-                case 0: wave = std::sin(twoPi * phase); break;
-                case 1: wave = 1.0f - 4.0f * std::abs(phase - 0.5f); break;
-                case 2: wave = 2.0f * phase - 1.0f; break;
-                case 3: wave = phase < 0.5f ? 1.0f : -1.0f; break;
-                case 4: wave = lfoRandomValue[(size_t) lfo]; break;
-                default: wave = std::sin(twoPi * phase); break;
-            }
+                switch (waveformIndex)
+                {
+                    case 0: return std::sin(twoPi * phase);
+                    case 1: return 1.0f - 4.0f * std::abs(phase - 0.5f);
+                    case 2: return 2.0f * phase - 1.0f;
+                    case 3: return phase < 0.5f ? 1.0f : -1.0f;
+                    case 4: return lfoRandomValue[(size_t) lfo];
+                    default: return std::sin(twoPi * phase);
+                }
+            };
+            const auto lowerWave = evaluateWaveform(waveformLower);
+            const auto upperWave = evaluateWaveform(waveformUpper);
+            const auto wave = lowerWave + (upperWave - lowerWave) * waveformBlend;
             const auto saturatedWave = std::tanh(wave * 9.0f) / std::tanh(9.0f);
             const auto shaped = wave + (saturatedWave - wave) * shape;
             const auto modulated = shaped * (1.0f - randomness) + lfoRandomValue[(size_t) lfo] * randomness;
