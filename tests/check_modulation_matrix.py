@@ -77,6 +77,12 @@ if "std::array<std::atomic<float>, 4> matrixOscillatorModulation" not in HEADER:
 if "matrixOscillatorModulation" not in PROCESSOR:
     fail("Oscillator modulation bridge is not used by the processor")
 
+# Audio-rate DSP must use a cached atomic pointer, not perform APVTS lookup per sample.
+if PROCESSOR.count('parameters.getRawParameterValue("distortion_type")') != 1:
+    fail("Distortion type should be looked up once during prepareToPlay")
+if "distortionTypeParam->load(std::memory_order_relaxed)" not in PROCESSOR:
+    fail("Cached distortion type parameter is not used in DSP")
+
 print(
     "PASS: MATRIX regression audit — "
     f"{len(processor_sources)-1} sources, "
