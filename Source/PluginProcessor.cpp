@@ -699,6 +699,8 @@ void IllnessAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock
         matrixDepthSmoothers[(size_t) slot].reset(sampleRate, 0.02);
         matrixDepthSmoothers[(size_t) slot].setCurrentAndTargetValue(
             matrixDepthParams[(size_t) slot]->load(std::memory_order_relaxed));
+        matrixSourceSmoothers[(size_t) slot].reset(sampleRate, 0.02);
+        matrixSourceSmoothers[(size_t) slot].setCurrentAndTargetValue(0.0f);
     }
     for (int lfo = 0; lfo < 2; ++lfo)
     {
@@ -1189,7 +1191,13 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
                 case 6: sourceValue = instabilityValue; break;
                 default: break;
             }
-            const auto modulation = sourceValue * depth;
+            // Smooth each route's source before applying depth. This prevents
+            // sample-and-hold PARANOIA changes and source switching from stepping
+            // abruptly into filter and effect parameters.
+            auto& sourceSmoother = matrixSourceSmoothers[(size_t) slot];
+            sourceSmoother.setTargetValue(sourceValue);
+            const auto smoothedSource = sourceSmoother.getNextValue();
+            const auto modulation = smoothedSource * depth;
             switch (destination)
             {
                 case 1: matrixCutoffOctaves += modulation * 4.0f; break;
