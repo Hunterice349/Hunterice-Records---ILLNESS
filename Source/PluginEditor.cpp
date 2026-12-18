@@ -126,6 +126,10 @@ IllnessAudioProcessorEditor::IllnessAudioProcessorEditor(IllnessAudioProcessor& 
     : AudioProcessorEditor(&p), audioProcessor(p)
 {
     setSize(1160, 900);
+    setResizable(true, true);
+    setResizeLimits(812, 630, 2320, 1800);
+    if (auto* constrainer = getConstrainer())
+        constrainer->setFixedAspectRatio(1160.0 / 900.0);
     startTimerHz(30);
 
     addSlider("FLESH", "illness_level", "ILLNESS");
@@ -415,6 +419,9 @@ void IllnessAudioProcessorEditor::updatePageVisibility()
 
 void IllnessAudioProcessorEditor::paint(juce::Graphics& g)
 {
+    const auto uiScale = juce::jlimit(0.7f, 2.0f,
+        juce::jmin((float) getWidth() / 1160.0f, (float) getHeight() / 900.0f));
+    g.addTransform(juce::AffineTransform::scale(uiScale));
     g.fillAll(backgroundColour);
     g.setColour(accentColour);
     g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(10.0f), 16.0f, 2.0f);
@@ -483,23 +490,27 @@ void IllnessAudioProcessorEditor::timerCallback()
 
 void IllnessAudioProcessorEditor::resized()
 {
-    const int margin = 24;
-    const int gap = 8;
-    const int buttonY = 94;
-    const int buttonH = 30;
+    const auto scale = juce::jlimit(0.7f, 2.0f,
+        juce::jmin((float) getWidth() / 1160.0f, (float) getHeight() / 900.0f));
+    const auto px = [scale](float value) { return juce::roundToInt(value * scale); };
+
+    const int margin = px(24.0f);
+    const int gap = px(8.0f);
+    const int buttonY = px(94.0f);
+    const int buttonH = px(30.0f);
     const int pageButtonCount = (int) pageButtons.size();
     const int buttonW = pageButtonCount > 0
         ? (getWidth() - margin * 2 - gap * (pageButtonCount - 1)) / pageButtonCount
         : getWidth() - margin * 2;
-    for (int i = 0; i < (int) pageButtons.size(); ++i)
+    for (int i = 0; i < pageButtonCount; ++i)
         pageButtons[(size_t) i]->setBounds(margin + i * (buttonW + gap), buttonY, buttonW, buttonH);
 
-    const int left = 40;
-    const int top = 184;
-    const int areaW = getWidth() - 80;
-    const int areaH = getHeight() - 224;
-    const int columns = 5;
-    const int rows = 6;
+    const int left = px(40.0f);
+    const int top = px(184.0f);
+    const int areaW = getWidth() - px(80.0f);
+    const int areaH = getHeight() - px(224.0f);
+    constexpr int columns = 5;
+    constexpr int rows = 6;
     const int cellW = areaW / columns;
     const int cellH = areaH / rows;
     int index = 0;
@@ -511,11 +522,12 @@ void IllnessAudioProcessorEditor::resized()
         const int row = index / columns;
         const int x = left + col * cellW;
         const int y = top + row * cellH;
-        control->label.setBounds(x + 4, y, cellW - 8, 22);
+        control->label.setBounds(x + px(4.0f), y, cellW - px(8.0f), px(22.0f));
         if (control->isChoice)
-            control->combo.setBounds(x + 12, y + 34, cellW - 24, 34);
+            control->combo.setBounds(x + px(12.0f), y + px(34.0f), cellW - px(24.0f), px(34.0f));
         else
-            control->slider.setBounds(x + 8, y + 22, cellW - 16, cellH - 26);
+            control->slider.setBounds(x + px(8.0f), y + px(22.0f),
+                                      cellW - px(16.0f), cellH - px(26.0f));
         ++index;
     }
 }
