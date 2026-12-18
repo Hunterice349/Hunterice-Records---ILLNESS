@@ -670,7 +670,8 @@ void IllnessAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock
     distortionTypeParam = parameters.getRawParameterValue("distortion_type");
     currentSampleRate = sampleRate;
     hostBpmSmoother.reset(sampleRate, 0.02);
-    hostBpmSmoother.setCurrentAndTargetValue(120.0f);
+    lastKnownHostBpm = 120.0f;
+    hostBpmSmoother.setCurrentAndTargetValue(lastKnownHostBpm);
     synthesiser.setCurrentPlaybackSampleRate(sampleRate);
     filterCutoffSmoother.reset(sampleRate, 0.02);
     filterResonanceSmoother.reset(sampleRate, 0.02);
@@ -1018,7 +1019,8 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
     }
 
     float lastAppliedResonance = -1.0f;
-    float hostBpm = 120.0f;
+    // Retain the last valid tempo if a host temporarily omits its playhead position.
+    float hostBpm = lastKnownHostBpm;
     if (auto* audioPlayHead = getPlayHead())
     {
         const auto position = audioPlayHead->getPosition();
@@ -1028,7 +1030,8 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
             // Ignore non-finite host tempo values and bound pathological values
             // before they reach the sample-rate LFO phase accumulator.
             if (bpm.hasValue() && std::isfinite(*bpm) && *bpm > 0.0)
-                hostBpm = juce::jlimit(1.0f, 1000.0f, (float) *bpm);
+                lastKnownHostBpm = juce::jlimit(1.0f, 1000.0f, (float) *bpm);
+            hostBpm = lastKnownHostBpm;
         }
     }
     hostBpmSmoother.setTargetValue(hostBpm);
