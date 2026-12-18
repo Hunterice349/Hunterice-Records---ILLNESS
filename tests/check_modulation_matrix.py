@@ -60,6 +60,51 @@ for source_case in range(1, 7):
     if not re.search(rf'case\s+{source_case}\s*:', PROCESSOR):
         fail(f"Source index {source_case} has no source implementation")
 
+# Verify every destination is implemented inside the actual routing lambda.
+route_match = re.search(
+    r'const auto applyDestination = \\[&\\]\\(int destination, float amount\\)\\s*\\{(.*?)\\n            \\};',
+    PROCESSOR, re.S
+)
+if not route_match:
+    fail("Could not locate the modulation destination routing function")
+route_body = route_match.group(1)
+expected_routes = {
+    1: "matrixCutoffOctaves += amount * 4.0f",
+    2: "matrixResonance += amount * 0.45f",
+    3: "matrixDrive += amount",
+    4: "matrixEnvDepth += amount",
+    5: "matrixFmAmount += amount",
+    6: "matrixModeBlend += amount",
+    7: "matrixAggression += amount",
+    8: "matrixDelayFeedback += amount * 0.95f",
+    9: "matrixDelayWet += amount",
+    10: "matrixDistortionDrive += amount",
+    11: "matrixDistortionWet += amount",
+    12: "matrixOscPitch += amount * 24.0f",
+    13: "matrixOscBalance += amount * 0.5f",
+    14: "matrixOscShaping += amount * 0.5f",
+    15: "matrixOscFm += amount * 0.5f",
+}
+for index, expression in expected_routes.items():
+    if f"case {index}:" not in route_body or expression not in route_body:
+        fail(f"Destination {index} does not accumulate the expected modulation")
+
+# Ensure all eight routes are summed, depth is smoothed, and accumulated values
+# are clamped before they reach filter, effects, and oscillator parameters.
+for expression in (
+    "for (int slot = 0; slot < 8; ++slot)",
+    "matrixDepthSmoothers[(size_t) slot].setTargetValue",
+    "matrixDepthSmoothers[(size_t) slot].getNextValue()",
+    "juce::jlimit(0.0f, 0.95f,",
+    "juce::jlimit(0.0f, 1.0f,",
+    "juce::jlimit(-24.0f, 24.0f, matrixOscPitch)",
+    "juce::jlimit(-0.5f, 0.5f, matrixOscBalance)",
+    "juce::jlimit(-0.5f, 0.5f, matrixOscShaping)",
+    "juce::jlimit(-0.5f, 0.5f, matrixOscFm)",
+):
+    if expression not in PROCESSOR:
+        fail(f"Missing matrix summing, smoothing, or destination clamp: {expression}")
+
 for required in (
     "matrixAmpEnvelope.noteOn()",
     "matrixAmpEnvelope.noteOff()",
