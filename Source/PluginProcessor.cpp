@@ -108,6 +108,7 @@ public:
     void startNote(int midiNote, float velocity, juce::SynthesiserSound*, int) override
     {
         noteFrequency = (float) juce::MidiMessage::getMidiNoteInHertz(midiNote);
+        pitchBendSemitones = 0.0f;
         noteVelocity = velocity;
         for (auto& p : phase1) p = random.nextFloat();
         for (auto& p : phase2) p = random.nextFloat();
@@ -129,7 +130,14 @@ public:
         }
     }
 
-    void pitchWheelMoved(int) override {}
+    void pitchWheelMoved(int newPitchWheelValue) override
+    {
+        // MIDI pitch wheel is 14-bit: 0..16383, with 8192 as the centre.
+        // Standard two-semitone bend range; no parameter IDs or automation are changed.
+        const auto normalized = ((float) newPitchWheelValue - 8192.0f) / 8192.0f;
+        pitchBendSemitones = juce::jlimit(-2.0f, 2.0f, normalized * 2.0f);
+    }
+
     void controllerMoved(int, int) override {}
 
     void renderNextBlock(juce::AudioBuffer<float>& output, int startSample, int numSamples) override
@@ -164,8 +172,9 @@ public:
             {
                 const auto position = count == 1 ? 0.0f : (2.0f * (float) u / (float) (count - 1) - 1.0f);
                 const auto spread = std::pow(2.0f, (position * cents * 0.01f) / 12.0f);
+                const auto bentFrequency = noteFrequency * std::pow(2.0f, pitchBendSemitones / 12.0f);
                 const auto baseFrequency = juce::jlimit(5.0f, (float) getSampleRate() * 0.44f,
-                                                         noteFrequency * pitchDrift * spread);
+                                                         bentFrequency * pitchDrift * spread);
                 const auto incA = juce::jlimit(0.000001f, 0.45f, baseFrequency / (float) getSampleRate());
                 const auto incB = juce::jlimit(0.000001f, 0.45f, baseFrequency * 1.003f / (float) getSampleRate());
                 const auto modulator = renderWave(waveB, phase2[(size_t) u], incB);
@@ -183,7 +192,8 @@ public:
             // Keep the sub oscillator independent of the main oscillator phase.
             // Its octave relationship follows the played note while preserving its own phase.
             const auto subFrequency = juce::jlimit(5.0f, (float) getSampleRate() * 0.22f,
-                                                    noteFrequency * pitchDrift * 0.5f);
+                                                    noteFrequency * std::pow(2.0f, pitchBendSemitones / 12.0f)
+                                                        * pitchDrift * 0.5f);
             subPhase += subFrequency / (float) getSampleRate();
             if (subPhase >= 1.0f) subPhase -= 1.0f;
 
@@ -229,6 +239,7 @@ private:
     std::array<float, maxUnisonVoices> phase2 {};
     float noteFrequency = 110.0f;
     float noteVelocity = 0.0f;
+    float pitchBendSemitones = 0.0f;
     float driftPhase = 0.0f;
     float subPhase = 0.0f;
 };
@@ -291,10 +302,15 @@ void IllnessAudioProcessor::prepareToPlay(double sampleRate, int)
     filterResonanceSmoother.reset(sampleRate, 0.02);
     filterDriveSmoother.reset(sampleRate, 0.02);
     masterOutputSmoother.reset(sampleRate, 0.02);
-    filterCutoffSmoother.setCurrentAndTargetValue(12000.0f);
-    filterResonanceSmoother.setCurrentAndTargetValue(0.2f);
-    filterDriveSmoother.setCurrentAndTargetValue(0.0f);
-    masterOutputSmoother.setCurrentAndTargetValue(0.8f);
+    // Initialize from the current APVTS state, including restored project values.
+    filterCutoffSmoother.setCurrentAndTargetValue(
+        parameters.getRawParameterValue("filter_cutoff")->load());
+    filterResonanceSmoother.setCurrentAndTargetValue(
+        parameters.getRawParameterValue("filter_resonance")->load());
+    filterDriveSmoother.setCurrentAndTargetValue(
+        parameters.getRawParameterValue("filter_drive")->load());
+    masterOutputSmoother.setCurrentAndTargetValue(
+        parameters.getRawParameterValue("master_output")->load());
     filter.reset();
     juce::dsp::ProcessSpec spec { sampleRate, 512, (juce::uint32) getTotalNumOutputChannels() };
     filter.prepare(spec);
