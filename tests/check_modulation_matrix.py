@@ -127,6 +127,8 @@ if PROCESSOR.count('parameters.getRawParameterValue("distortion_type")') != 1:
     fail("Distortion type should be looked up once during prepareToPlay")
 if "distortionTypeParam->load(std::memory_order_relaxed)" not in PROCESSOR:
     fail("Cached distortion type parameter is not used in DSP")
+if PROCESSOR.count("distortionTypeParam->load(std::memory_order_relaxed)") != 2:
+    fail("Distortion mode must be read once in prepareToPlay and once per audio block")
 
 print(
     "PASS: MATRIX regression audit — "
