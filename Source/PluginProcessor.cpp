@@ -101,7 +101,8 @@ public:
           attack(state, "amp_attack"),
           decay(state, "amp_decay"),
           sustain(state, "amp_sustain"),
-          release(state, "amp_release")
+          release(state, "amp_release"),
+          curve(state, "trauma_curve")
     {
     }
 
@@ -258,7 +259,12 @@ public:
             signal += subSample * subGain;
             signal += (random.nextFloat() * 2.0f - 1.0f) * noiseGain;
             signal = std::tanh(signal * (1.0f + shape * 14.0f));
-            signal *= envelope.getNextSample() * noteVelocity * master * 0.22f;
+            const auto envelopeValue = envelope.getNextSample();
+            // TRAUMA bends both the attack and release contour without changing ADSR timing.
+            const auto curveValue = juce::jlimit(0.0f, 1.0f, curve.get());
+            const auto curveExponent = std::pow(4.0f, 0.5f - curveValue);
+            signal *= std::pow(juce::jlimit(0.0f, 1.0f, envelopeValue), curveExponent)
+                    * noteVelocity * master * 0.22f;
 
             for (int channel = 0; channel < output.getNumChannels(); ++channel)
                 output.addSample(channel, startSample + i, signal);
@@ -296,7 +302,7 @@ private:
 
     std::atomic<float>& currentPitchBend;
     Parameter level, voices, detune, waveform1, waveform2, osc2Level, balance;
-    Parameter shaping, fm, sub, noise, drift, attack, decay, sustain, release;
+    Parameter shaping, fm, sub, noise, drift, attack, decay, sustain, release, curve;
     juce::ADSR envelope;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> levelSmoother, detuneSmoother;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> osc2LevelSmoother, balanceSmoother;
@@ -366,6 +372,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout IllnessAudioProcessor::creat
     addFloat("amp_decay", "DECAY OF FLESH", { 0.001f, 5.0f }, 0.4f);
     addFloat("amp_sustain", "DESPAIR", { 0.0f, 1.0f }, 0.7f);
     addFloat("amp_release", "DEATH WISH", { 0.001f, 10.0f }, 0.6f);
+    addFloat("trauma_curve", "TRAUMA", { 0.0f, 1.0f }, 0.5f);
     // Independent FILTER envelope; kept separate from the amplifier ADSR.
     addFloat("filter_attack", "FILTER PANIC", { 0.001f, 5.0f }, 0.02f);
     addFloat("filter_decay", "FILTER DECAY", { 0.001f, 5.0f }, 0.5f);
@@ -407,6 +414,7 @@ void IllnessAudioProcessor::prepareToPlay(double sampleRate, int)
     filterFmRateSmoother.reset(sampleRate, 0.02);
     filterModeBlendSmoother.reset(sampleRate, 0.02);
     filterAggressionSmoother.reset(sampleRate, 0.02);
+    envelopeCurveSmoother.reset(sampleRate, 0.02);
     filterEnvelope.setSampleRate(sampleRate);
     juce::ADSR::Parameters initialFilterEnvelope;
     initialFilterEnvelope.attack = parameters.getRawParameterValue("filter_attack")->load();
@@ -442,6 +450,7 @@ void IllnessAudioProcessor::prepareToPlay(double sampleRate, int)
     filterFmRateSmoother.setCurrentAndTargetValue(parameters.getRawParameterValue("filter_fm_rate")->load());
     filterModeBlendSmoother.setCurrentAndTargetValue(parameters.getRawParameterValue("filter_mode_blend")->load());
     filterAggressionSmoother.setCurrentAndTargetValue(parameters.getRawParameterValue("filter_self_osc")->load());
+    envelopeCurveSmoother.setCurrentAndTargetValue(parameters.getRawParameterValue("trauma_curve")->load());
     juce::dsp::ProcessSpec spec { sampleRate, 512, (juce::uint32) getTotalNumOutputChannels() };
     const juce::dsp::StateVariableTPTFilterType types[] = {
         juce::dsp::StateVariableTPTFilterType::lowpass,
@@ -495,11 +504,29 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
     filterFmRateSmoother.setTargetValue(parameters.getRawParameterValue("filter_fm_rate")->load());
     filterModeBlendSmoother.setTargetValue(parameters.getRawParameterValue("filter_mode_blend")->load());
     filterAggressionSmoother.setTargetValue(parameters.getRawParameterValue("filter_self_osc")->load());
+    envelopeCurveSmoother.setTargetValue(parameters.getRawParameterValue("trauma_curve")->load());
 
     juce::MidiBuffer::Iterator midiIterator(midi);
     juce::MidiMessage nextMidiMessage;
     int nextMidiSample = 0;
     bool hasNextMidiEvent = midiIterator.getNextEvent(nextMidiMessage, nextMidiSample);
+
+    // Resolve LFO parameter pointers once per block; never build Strings or search APVTS
+    // parameter IDs inside the sample loop.
+    const std::array<std::atomic<float>*, 2> lfoRateParams {
+        parameters.getRawParameterValue("lfo1_rate"), parameters.getRawParameterValue("lfo2_rate") };
+    const std::array<std::atomic<float>*, 2> lfoAmountParams {
+        parameters.getRawParameterValue("lfo1_amount"), parameters.getRawParameterValue("lfo2_amount") };
+    const std::array<std::atomic<float>*, 2> lfoRandomnessParams {
+        parameters.getRawParameterValue("lfo1_randomness"), parameters.getRawParameterValue("lfo2_randomness") };
+    const std::array<std::atomic<float>*, 2> lfoWaveformParams {
+        parameters.getRawParameterValue("lfo1_waveform"), parameters.getRawParameterValue("lfo2_waveform") };
+    const std::array<std::atomic<float>*, 2> lfoShapeParams {
+        parameters.getRawParameterValue("lfo1_shape"), parameters.getRawParameterValue("lfo2_shape") };
+    const std::array<std::atomic<float>*, 2> lfoDelayParams {
+        parameters.getRawParameterValue("lfo1_delay"), parameters.getRawParameterValue("lfo2_delay") };
+    const std::array<std::atomic<float>*, 2> lfoSyncParams {
+        parameters.getRawParameterValue("lfo1_sync"), parameters.getRawParameterValue("lfo2_sync") };
 
     float lastAppliedResonance = -1.0f;
     float hostBpm = 120.0f;
@@ -562,14 +589,13 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
         float lfoValues[2] { 0.0f, 0.0f };
         for (int lfo = 0; lfo < 2; ++lfo)
         {
-            const auto suffix = juce::String(lfo + 1);
-            const auto rate = parameters.getRawParameterValue("lfo" + suffix + "_rate")->load();
-            const auto amount = parameters.getRawParameterValue("lfo" + suffix + "_amount")->load();
-            const auto randomness = parameters.getRawParameterValue("lfo" + suffix + "_randomness")->load();
-            const auto waveform = (int) parameters.getRawParameterValue("lfo" + suffix + "_waveform")->load();
-            const auto shape = parameters.getRawParameterValue("lfo" + suffix + "_shape")->load();
-            const auto delay = parameters.getRawParameterValue("lfo" + suffix + "_delay")->load();
-            const auto sync = (int) parameters.getRawParameterValue("lfo" + suffix + "_sync")->load();
+            const auto rate = lfoRateParams[(size_t) lfo]->load(std::memory_order_relaxed);
+            const auto amount = lfoAmountParams[(size_t) lfo]->load(std::memory_order_relaxed);
+            const auto randomness = lfoRandomnessParams[(size_t) lfo]->load(std::memory_order_relaxed);
+            const auto waveform = (int) lfoWaveformParams[(size_t) lfo]->load(std::memory_order_relaxed);
+            const auto shape = lfoShapeParams[(size_t) lfo]->load(std::memory_order_relaxed);
+            const auto delay = lfoDelayParams[(size_t) lfo]->load(std::memory_order_relaxed);
+            const auto sync = (int) lfoSyncParams[(size_t) lfo]->load(std::memory_order_relaxed);
 
             // Sync divisions use the host tempo; free mode uses the independent Hz control.
             constexpr float syncMultipliers[] { 0.0f, 0.25f, 0.5f, 1.0f, 2.0f, 4.0f };
@@ -602,7 +628,10 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
             lfoDelayElapsed[(size_t) lfo] += 1.0f / (float) currentSampleRate;
         }
 
-        const auto envValue = filterEnvelope.getNextSample();
+        const auto rawFilterEnvValue = filterEnvelope.getNextSample();
+        const auto curveAmount = envelopeCurveSmoother.getNextValue();
+        const auto curveExponent = std::pow(4.0f, 0.5f - curveAmount);
+        const auto envValue = std::pow(juce::jlimit(0.0f, 1.0f, rawFilterEnvValue), curveExponent);
         filterFmPhase += juce::MathConstants<float>::twoPi * fmRate / (float) currentSampleRate;
         if (filterFmPhase >= juce::MathConstants<float>::twoPi)
             filterFmPhase -= juce::MathConstants<float>::twoPi;
