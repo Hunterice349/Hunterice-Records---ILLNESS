@@ -923,6 +923,7 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
     distortionToneSmoother.setTargetValue(parameters.getRawParameterValue("distortion_tone")->load());
     distortionCompressionSmoother.setTargetValue(parameters.getRawParameterValue("distortion_compression")->load());
     distortionWetSmoother.setTargetValue(parameters.getRawParameterValue("distortion_wet")->load());
+    const auto distortionType = (int) distortionTypeParam->load(std::memory_order_relaxed);
     chorusDepthSmoother.setTargetValue(parameters.getRawParameterValue("chorus_depth")->load());
     chorusRateSmoother.setTargetValue(parameters.getRawParameterValue("chorus_rate")->load());
     chorusWidthSmoother.setTargetValue(parameters.getRawParameterValue("chorus_width")->load());
@@ -1357,9 +1358,8 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
                 const auto compressed = value / (1.0f + std::abs(value) * distortionCompression * 4.0f);
                 const auto gain = 1.0f + distortionDrive * 18.0f;
                 const auto driven = compressed * gain;
-                const auto type = (int) distortionTypeParam->load(std::memory_order_relaxed);
                 float shaped = driven;
-                switch (juce::jlimit(0, 3, type))
+                switch (juce::jlimit(0, 3, distortionType))
                 {
                     case 0: shaped = std::tanh(driven); break;
                     case 1: shaped = juce::jlimit(-1.0f, 1.0f, driven); break;
