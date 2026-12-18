@@ -855,7 +855,7 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
                 const auto channel = (size_t) (juce::jlimit(1, 16, nextMidiMessage.getChannel()) - 1);
                 const auto controller = nextMidiMessage.getControllerNumber();
                 const auto value = nextMidiMessage.getControllerValue();
-                if (controller == juce::MidiMessage::controllerSustain)
+                if (controller == 64)
                 {
                     const auto pedalDown = value >= 64;
                     if (sustainPedalDown[channel] && !pedalDown)
