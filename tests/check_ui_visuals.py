@@ -109,7 +109,7 @@ if control_counts.get("AFTERMATH", 0) != 25:
     fail("AFTERMATH control inventory changed unexpectedly; review its grid layout")
 
 expected_control_counts = {
-    "FLESH": 12, "FILTER": 9, "MOD": 6, "LFO": 6,
+    "FLESH": 12, "FILTER": 9, "MOD": 6, "LFO": 8,
     "ENV": 10, "AFTERMATH": 25, "FINAL DECAY": 5, "MATRIX": 3,
 }
 for page, expected in expected_control_counts.items():
