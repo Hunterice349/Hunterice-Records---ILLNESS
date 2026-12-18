@@ -999,21 +999,20 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
     aftermathReverb.setParameters(reverbParams);
     const auto fxChannels = juce::jmin(2, buffer.getNumChannels());
     const auto preDelaySamples = (size_t) juce::jlimit(0.0, (double) aftermathReverbPreDelayBuffer[0].size() - 1.0,
-        std::round((double) preDelayMs * 0.001 * sampleRate));
-    for (int channel = 0; channel < fxChannels; ++channel)
+        std::round((double) preDelayMs * 0.001 * currentSampleRate));
+    for (int sample = 0; sample < blockSamples; ++sample)
     {
-        const auto channelIndex = (size_t) channel;
-        auto* scratch = aftermathReverbScratch.getWritePointer(channel);
-        const auto* dry = buffer.getReadPointer(channel);
-        auto& line = aftermathReverbPreDelayBuffer[channelIndex];
-        for (int sample = 0; sample < blockSamples; ++sample)
+        const auto writePosition = aftermathReverbPreDelayWritePosition;
+        const auto readPosition = (writePosition + aftermathReverbPreDelayBuffer[0].size()
+            - preDelaySamples) % aftermathReverbPreDelayBuffer[0].size();
+        for (int channel = 0; channel < fxChannels; ++channel)
         {
-            const auto writePosition = aftermathReverbPreDelayWritePosition;
-            const auto readPosition = (writePosition + line.size() - preDelaySamples) % line.size();
-            scratch[sample] = line[readPosition];
-            line[writePosition] = dry[sample];
-            aftermathReverbPreDelayWritePosition = (writePosition + 1) % line.size();
+            const auto channelIndex = (size_t) channel;
+            auto& line = aftermathReverbPreDelayBuffer[channelIndex];
+            aftermathReverbScratch.setSample(channel, sample, line[readPosition]);
+            line[writePosition] = buffer.getSample(channel, sample);
         }
+        aftermathReverbPreDelayWritePosition = (writePosition + 1) % aftermathReverbPreDelayBuffer[0].size();
     }
     if (fxChannels >= 2)
         aftermathReverb.processStereo(aftermathReverbScratch.getWritePointer(0),
