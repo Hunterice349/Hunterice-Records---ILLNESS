@@ -135,6 +135,10 @@ private:
     std::array<std::atomic<float>*, 8> matrixDepthParams {};
     std::array<juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear>, 8> matrixDepthSmoothers;
     std::array<juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear>, 8> matrixSourceSmoothers;
+    // Crossfade old and new destinations so live routing/automation never hard-switches.
+    std::array<int, 8> matrixActiveDestinations {};
+    std::array<int, 8> matrixPreviousDestinations {};
+    std::array<juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear>, 8> matrixDestinationFades;
     std::array<float, 8> matrixRandomValues {};
     float matrixRandomPhase = 0.0f;
     float matrixInstabilityPhase = 0.0f;
