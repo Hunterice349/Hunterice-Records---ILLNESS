@@ -465,7 +465,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout IllnessAudioProcessor::creat
             unit = "deg";
         else if (id == "compressor_threshold" || id == "compressor_makeup")
             unit = "dB";
-        else if (range.getStart() == 0.0f && range.getEnd() == 1.0f)
+        else if (range.start == 0.0f && range.end == 1.0f)
             unit = "%";
 
         auto attributes = AudioParameterFloatAttributes().withLabel(unit);
