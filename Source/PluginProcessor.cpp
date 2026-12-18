@@ -1088,6 +1088,24 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
                     }
                     sustainPedalDown[channel] = pedalDown;
                 }
+                else if (controller == 121)
+                {
+                    // Reset All Controllers releases notes held only by sustain,
+                    // while preserving physically held keys on this MIDI channel.
+                    sustainPedalDown[channel] = false;
+                    int released = 0;
+                    for (auto& count : sustainedMidiNotes[channel])
+                    {
+                        released += count;
+                        count = 0;
+                    }
+                    activeMidiNoteCount = juce::jmax(0, activeMidiNoteCount - released);
+                    if (activeMidiNoteCount == 0)
+                    {
+                        filterEnvelope.noteOff();
+                        matrixAmpEnvelope.noteOff();
+                    }
+                }
                 else if (controller == 120 || controller == 123)
                 {
                     int released = 0;
