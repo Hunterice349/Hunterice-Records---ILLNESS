@@ -99,7 +99,6 @@ for control_id in static_control_ids:
 if len(static_control_ids) < 60:
     fail("Unexpectedly small static control inventory; page controls may be missing")
 
-import re
 control_counts = {}
 for match in re.finditer(r'add(?:Slider|Choice)\("([^"]+)"', EDITOR):
     page = match.group(1)
@@ -108,6 +107,19 @@ if not control_counts or max(control_counts.values()) > 30:
     fail("A page exceeds the six-row, five-column control grid capacity")
 if control_counts.get("AFTERMATH", 0) != 25:
     fail("AFTERMATH control inventory changed unexpectedly; review its grid layout")
+
+expected_control_counts = {
+    "FLESH": 12, "FILTER": 9, "MOD": 6, "LFO": 16,
+    "ENV": 10, "AFTERMATH": 25, "FINAL DECAY": 5, "MATRIX": 24,
+}
+for page, expected in expected_control_counts.items():
+    if control_counts.get(page, 0) != expected:
+        fail(f"{page} control inventory changed: expected {expected}, got {control_counts.get(page, 0)}")
+
+if "setResizeLimits(812, 630, 2320, 1800)" not in EDITOR:
+    fail("Editor must retain its tested minimum and maximum resize bounds")
+if "setFixedAspectRatio(1160.0 / 900.0)" not in EDITOR:
+    fail("Editor must preserve the 1160:900 design aspect ratio")
 
 print("PASS: all editor pages and visual dashboards are present")
 print("PASS: displayed synthesis, filter, modulation, FX and master controls map to processor parameters")
