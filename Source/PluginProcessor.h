@@ -128,6 +128,9 @@ private:
     std::array<juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear>, 2> lfoDelaySmoothers;
     std::array<juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear>, 2> lfoPhaseSmoothers;
     juce::Random lfoRandom;
+    std::array<std::atomic<float>*, 8> matrixSourceParams {};
+    std::array<std::atomic<float>*, 8> matrixDestinationParams {};
+    std::array<std::atomic<float>*, 8> matrixDepthParams {};
     std::array<juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear>, 8> matrixDepthSmoothers;
     std::array<float, 8> matrixRandomValues {};
     float matrixRandomPhase = 0.0f;
