@@ -906,8 +906,6 @@ void IllnessAudioProcessorEditor::resized()
             // Keep the editable numeric value field proportional to the editor.
             control->slider.setTextBoxStyle(juce::Slider::TextBoxBelow, false,
                                             px(82.0f), px(20.0f));
-            if (auto* valueLabel = control->slider.getTextBox())
-                valueLabel->setFont(juce::Font(juce::FontOptions(juce::jmax(9.0f, 12.0f * scale))));
         }
         ++index;
     }
