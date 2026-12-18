@@ -1266,12 +1266,16 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
             if (destinationBlend >= 1.0f)
                 previousDestination = activeDestination;
         }
-        // Voice rendering precedes this modulation pass, so oscillator routes are
-        // published for the next block and ramped smoothly inside each active voice.
-        matrixOscillatorModulation[0].store(juce::jlimit(-24.0f, 24.0f, matrixOscPitch), std::memory_order_relaxed);
-        matrixOscillatorModulation[1].store(juce::jlimit(-0.5f, 0.5f, matrixOscBalance), std::memory_order_relaxed);
-        matrixOscillatorModulation[2].store(juce::jlimit(-0.5f, 0.5f, matrixOscShaping), std::memory_order_relaxed);
-        matrixOscillatorModulation[3].store(juce::jlimit(-0.5f, 0.5f, matrixOscFm), std::memory_order_relaxed);
+        // Voices have already rendered this block. Only the final sample's
+        // matrix values can be consumed by the next block, so publish once per
+        // block instead of performing four redundant atomic stores per sample.
+        if (sample == buffer.getNumSamples() - 1)
+        {
+            matrixOscillatorModulation[0].store(juce::jlimit(-24.0f, 24.0f, matrixOscPitch), std::memory_order_relaxed);
+            matrixOscillatorModulation[1].store(juce::jlimit(-0.5f, 0.5f, matrixOscBalance), std::memory_order_relaxed);
+            matrixOscillatorModulation[2].store(juce::jlimit(-0.5f, 0.5f, matrixOscShaping), std::memory_order_relaxed);
+            matrixOscillatorModulation[3].store(juce::jlimit(-0.5f, 0.5f, matrixOscFm), std::memory_order_relaxed);
+        }
         filterFmPhase += juce::MathConstants<float>::twoPi * fmRate / (float) currentSampleRate;
         if (filterFmPhase >= juce::MathConstants<float>::twoPi)
             filterFmPhase -= juce::MathConstants<float>::twoPi;
