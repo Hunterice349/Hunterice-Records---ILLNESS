@@ -162,6 +162,30 @@ if "heldMidiNotes[channel]" in cc121_block.group(1):
 if "sustainedMidiNotes[channel]" not in cc121_block.group(1):
     fail("MIDI CC121 must clear sustain-held notes on the affected channel")
 
+# The processor-side envelope and modulation sources must follow MIDI events
+# at sample precision. A while-loop is required so multiple events sharing the
+# same sample offset (e.g. chord note-ons) are all consumed before that sample.
+for required in (
+    "auto midiIterator = midi.begin();",
+    "const auto midiEnd = midi.end();",
+    "nextMidiSample = metadata.samplePosition;",
+    "for (int sample = 0; sample < buffer.getNumSamples(); ++sample)",
+    "while (hasNextMidiEvent && nextMidiSample <= sample)",
+    "++midiIterator;",
+    "hasNextMidiEvent = midiIterator != midiEnd;",
+):
+    if required not in PROCESSOR:
+        fail(f"Missing sample-accurate MIDI event traversal: {required}")
+midi_loop_start = PROCESSOR.index("while (hasNextMidiEvent && nextMidiSample <= sample)")
+midi_loop_end = PROCESSOR.index("const auto cutoff =", midi_loop_start)
+midi_loop = PROCESSOR[midi_loop_start:midi_loop_end]
+if midi_loop.count("++midiIterator;") != 1:
+    fail("MIDI traversal must advance once for every consumed event")
+if "if (hasNextMidiEvent)" not in midi_loop or "nextMidiSample = metadata.samplePosition;" not in midi_loop:
+    fail("MIDI traversal must fetch the next event and its exact sample offset")
+if midi_loop.find("++midiIterator;") < midi_loop.find("nextMidiSample = metadata.samplePosition;"):
+    fail("MIDI traversal must refresh event metadata after advancing")
+
 if "std::array<std::atomic<float>, 4> matrixOscillatorModulation" not in HEADER:
     fail("Oscillator modulation bridge is missing")
 if "matrixOscillatorModulation" not in PROCESSOR:
