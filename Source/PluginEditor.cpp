@@ -7,12 +7,105 @@ namespace
     const juce::Colour accentColour(0xff8e3948);
     const juce::Colour textColour(0xffe0d0d3);
     const juce::Colour mutedColour(0xffa77b83);
+
+    float readParameter(const IllnessAudioProcessor& processor, const juce::String& id, float fallback = 0.0f)
+    {
+        if (const auto* value = processor.parameters.getRawParameterValue(id))
+            return value->load(std::memory_order_relaxed);
+        return fallback;
+    }
+
+    void drawPreviewFrame(juce::Graphics& g, juce::Rectangle<float> area, const juce::String& heading)
+    {
+        g.setColour(juce::Colour(0xff171216));
+        g.fillRoundedRectangle(area, 9.0f);
+        g.setColour(accentColour.withAlpha(0.75f));
+        g.drawRoundedRectangle(area, 9.0f, 1.0f);
+        g.setColour(mutedColour);
+        g.setFont(juce::Font(12.0f, juce::Font::bold));
+        g.drawText(heading, area.reduced(12.0f).removeFromTop(20.0f), juce::Justification::centredLeft);
+    }
+
+    void drawLfoPreview(juce::Graphics& g, juce::Rectangle<float> area,
+                        int waveform, float shape, const juce::String& heading)
+    {
+        drawPreviewFrame(g, area, heading);
+        auto graph = area.reduced(16.0f, 34.0f);
+        graph.removeFromTop(2.0f);
+        const auto midY = graph.getCentreY();
+        g.setColour(juce::Colour(0xff59434b));
+        g.drawHorizontalLine((int) midY, graph.getX(), graph.getRight());
+
+        juce::Path path;
+        for (int i = 0; i <= 160; ++i)
+        {
+            const auto t = (float) i / 160.0f;
+            float value = 0.0f;
+            switch (waveform)
+            {
+                case 0: value = std::sin(juce::MathConstants<float>::twoPi * t); break;
+                case 1: value = 1.0f - 4.0f * std::abs(t - 0.5f); break;
+                case 2: value = 2.0f * t - 1.0f; break;
+                case 3: value = t < 0.5f ? 1.0f : -1.0f; break;
+                case 4:
+                {
+                    const auto step = std::floor(t * 8.0f);
+                    const auto noise = std::sin(step * 12.9898f + 78.233f) * 43758.5453f;
+                    value = (noise - std::floor(noise)) * 2.0f - 1.0f;
+                    break;
+                }
+                default: value = std::sin(juce::MathConstants<float>::twoPi * t); break;
+            }
+            const auto saturated = std::tanh(value * 9.0f) / std::tanh(9.0f);
+            value += (saturated - value) * juce::jlimit(0.0f, 1.0f, shape);
+            const auto x = graph.getX() + t * graph.getWidth();
+            const auto y = midY - value * graph.getHeight() * 0.42f;
+            if (i == 0)
+                path.startNewSubPath(x, y);
+            else
+                path.lineTo(x, y);
+        }
+        g.setColour(accentColour);
+        g.strokePath(path, juce::PathStrokeType(2.0f));
+    }
+
+    void drawEnvelopePreview(juce::Graphics& g, juce::Rectangle<float> area,
+                             float attack, float decay, float sustain, float release,
+                             const juce::String& heading)
+    {
+        drawPreviewFrame(g, area, heading);
+        auto graph = area.reduced(18.0f, 34.0f);
+        const auto bottom = graph.getBottom() - 3.0f;
+        const auto peak = graph.getY() + 5.0f;
+        const auto a = juce::jmax(0.001f, attack);
+        const auto d = juce::jmax(0.001f, decay);
+        const auto r = juce::jmax(0.001f, release);
+        const auto transient = a + d + r;
+        const auto transientWidth = graph.getWidth() * 0.66f;
+        const auto holdWidth = graph.getWidth() - transientWidth;
+        const auto xAttack = graph.getX() + transientWidth * (a / transient);
+        const auto xDecay = xAttack + transientWidth * (d / transient);
+        const auto xRelease = xDecay + holdWidth;
+        const auto sustainY = bottom - (bottom - peak) * juce::jlimit(0.0f, 1.0f, sustain);
+
+        g.setColour(juce::Colour(0xff59434b));
+        g.drawHorizontalLine((int) bottom, graph.getX(), graph.getRight());
+        juce::Path path;
+        path.startNewSubPath(graph.getX(), bottom);
+        path.lineTo(xAttack, peak);
+        path.lineTo(xDecay, sustainY);
+        path.lineTo(xRelease, sustainY);
+        path.lineTo(graph.getRight(), bottom);
+        g.setColour(accentColour);
+        g.strokePath(path, juce::PathStrokeType(2.0f));
+    }
 }
 
 IllnessAudioProcessorEditor::IllnessAudioProcessorEditor(IllnessAudioProcessor& p)
     : AudioProcessorEditor(&p), audioProcessor(p)
 {
     setSize(1160, 900);
+    startTimerHz(30);
 
     addSlider("FLESH", "illness_level", "ILLNESS");
     addSlider("FLESH", "unison_voices", "MOANS");
@@ -215,6 +308,47 @@ void IllnessAudioProcessorEditor::paint(juce::Graphics& g)
     g.setColour(textColour);
     g.setFont(juce::Font(juce::FontOptions(17.0f, juce::Font::bold)));
     g.drawText(pageNames[activePage], 42, 145, getWidth() - 84, 26, juce::Justification::centredLeft);
+
+    const int left = 40;
+    const int top = 184;
+    const int areaW = getWidth() - 80;
+    const int areaH = getHeight() - 224;
+    const int cellH = areaH / 6;
+    if (pageNames[activePage] == "LFO")
+    {
+        const auto cardY = (float) (top + cellH * 4 + 8);
+        const auto cardH = (float) getHeight() - cardY - 30.0f;
+        const auto cardW = ((float) areaW - 16.0f) * 0.5f;
+        for (int lfo = 1; lfo <= 2; ++lfo)
+        {
+            const auto suffix = juce::String(lfo);
+            const auto x = (float) left + (float) (lfo - 1) * (cardW + 16.0f);
+            const auto waveform = juce::roundToInt(readParameter(audioProcessor, "lfo" + suffix + "_waveform"));
+            const auto shape = readParameter(audioProcessor, "lfo" + suffix + "_shape");
+            drawLfoPreview(g, { x, cardY, cardW, cardH }, waveform, shape, "NERVOUS SYSTEM  /  LFO " + suffix);
+        }
+    }
+    else if (pageNames[activePage] == "ENV")
+    {
+        const auto cardY = (float) (top + cellH * 2 + 12);
+        const auto cardH = (float) getHeight() - cardY - 30.0f;
+        const auto cardW = ((float) areaW - 16.0f) * 0.5f;
+        drawEnvelopePreview(g, { (float) left, cardY, cardW, cardH },
+            readParameter(audioProcessor, "amp_attack", 0.01f),
+            readParameter(audioProcessor, "amp_decay", 0.4f),
+            readParameter(audioProcessor, "amp_sustain", 0.7f),
+            readParameter(audioProcessor, "amp_release", 0.6f), "ORGANIC RESPONSE  /  AMP ENV");
+        drawEnvelopePreview(g, { (float) left + cardW + 16.0f, cardY, cardW, cardH },
+            readParameter(audioProcessor, "filter_attack", 0.02f),
+            readParameter(audioProcessor, "filter_decay", 0.5f),
+            readParameter(audioProcessor, "filter_sustain", 0.0f),
+            readParameter(audioProcessor, "filter_release", 0.4f), "STRANGULATION  /  FILTER ENV");
+    }
+}
+
+void IllnessAudioProcessorEditor::timerCallback()
+{
+    repaint();
 }
 
 void IllnessAudioProcessorEditor::resized()
