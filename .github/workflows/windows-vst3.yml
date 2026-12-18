@@ -15,6 +15,9 @@ jobs:
         with:
           submodules: recursive
 
+      - name: Modulation Matrix Regression Audit
+        run: python tests/check_modulation_matrix.py
+
       - name: Configure
         run: cmake -S . -B build -A x64
 
