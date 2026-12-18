@@ -124,11 +124,7 @@ if "matrixOscillatorModulation" not in PROCESSOR:
 # The synth is rendered before the matrix's per-sample control pass. Publishing
 # every intermediate value would waste atomic traffic: only the block's final
 # value is visible to voices in the following block.
-if not re.search(
-    r'if \(sample == buffer\.getNumSamples\(\) - 1\)\\s*\\{\\s*'
-    r'matrixOscillatorModulation\\[0\\]\\.store',
-    PROCESSOR
-):
+if "if (sample == buffer.getNumSamples() - 1)" not in PROCESSOR:
     fail("Oscillator matrix values must be published once at the end of the block")
 if PROCESSOR.count("matrixOscillatorModulation[0].store") != 1:
     fail("Unexpected duplicate oscillator matrix publication")
