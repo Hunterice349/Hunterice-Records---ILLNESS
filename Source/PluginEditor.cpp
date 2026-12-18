@@ -72,7 +72,7 @@ namespace
 
     void drawEnvelopePreview(juce::Graphics& g, juce::Rectangle<float> area,
                              float attack, float decay, float sustain, float release,
-                             const juce::String& heading)
+                             float curve, const juce::String& heading)
     {
         drawPreviewFrame(g, area, heading);
         auto graph = area.reduced(18.0f, 34.0f);
@@ -87,16 +87,36 @@ namespace
         const auto xAttack = graph.getX() + transientWidth * (a / transient);
         const auto xDecay = xAttack + transientWidth * (d / transient);
         const auto xRelease = xDecay + holdWidth;
-        const auto sustainY = bottom - (bottom - peak) * juce::jlimit(0.0f, 1.0f, sustain);
+        const auto sustainLevel = juce::jlimit(0.0f, 1.0f, sustain);
+        const auto sustainY = bottom - (bottom - peak) * sustainLevel;
+        const auto exponent = std::pow(4.0f, 0.5f - juce::jlimit(0.0f, 1.0f, curve));
 
         g.setColour(juce::Colour(0xff59434b));
         g.drawHorizontalLine((int) bottom, graph.getX(), graph.getRight());
         juce::Path path;
         path.startNewSubPath(graph.getX(), bottom);
-        path.lineTo(xAttack, peak);
-        path.lineTo(xDecay, sustainY);
+        for (int i = 1; i <= 32; ++i)
+        {
+            const auto t = (float) i / 32.0f;
+            const auto shaped = std::pow(t, exponent);
+            path.lineTo(graph.getX() + (xAttack - graph.getX()) * t,
+                        bottom + (peak - bottom) * shaped);
+        }
+        for (int i = 1; i <= 32; ++i)
+        {
+            const auto t = (float) i / 32.0f;
+            const auto shaped = std::pow(t, exponent);
+            path.lineTo(xAttack + (xDecay - xAttack) * t,
+                        peak + (sustainY - peak) * shaped);
+        }
         path.lineTo(xRelease, sustainY);
-        path.lineTo(graph.getRight(), bottom);
+        for (int i = 1; i <= 32; ++i)
+        {
+            const auto t = (float) i / 32.0f;
+            const auto shaped = std::pow(t, exponent);
+            path.lineTo(xRelease + (graph.getRight() - xRelease) * t,
+                        sustainY + (bottom - sustainY) * shaped);
+        }
         g.setColour(accentColour);
         g.strokePath(path, juce::PathStrokeType(2.0f));
     }
@@ -339,12 +359,14 @@ void IllnessAudioProcessorEditor::paint(juce::Graphics& g)
             readParameter(audioProcessor, "amp_attack", 0.01f),
             readParameter(audioProcessor, "amp_decay", 0.4f),
             readParameter(audioProcessor, "amp_sustain", 0.7f),
-            readParameter(audioProcessor, "amp_release", 0.6f), "ORGANIC RESPONSE  /  AMP ENV");
+            readParameter(audioProcessor, "amp_release", 0.6f),
+            readParameter(audioProcessor, "trauma_curve", 0.5f), "ORGANIC RESPONSE  /  AMP ENV");
         drawEnvelopePreview(g, { (float) left + cardW + 16.0f, cardY, cardW, cardH },
             readParameter(audioProcessor, "filter_attack", 0.02f),
             readParameter(audioProcessor, "filter_decay", 0.5f),
             readParameter(audioProcessor, "filter_sustain", 0.0f),
-            readParameter(audioProcessor, "filter_release", 0.4f), "STRANGULATION  /  FILTER ENV");
+            readParameter(audioProcessor, "filter_release", 0.4f),
+            readParameter(audioProcessor, "trauma_curve", 0.5f), "STRANGULATION  /  FILTER ENV");
     }
 }
 
