@@ -75,10 +75,26 @@ for scale_token in [
     "13.0f * scale",
     "setTextBoxStyle(juce::Slider::TextBoxBelow, false,",
     "px(82.0f), px(20.0f)",
+    "getTextBox()",
+    "12.0f * scale",
     "setFixedAspectRatio(1160.0 / 900.0)",
 ]:
     if scale_token not in EDITOR:
         fail(f"Editor resize/scale regression: missing {scale_token}")
+
+
+if "SliderAttachment" not in EDITOR or "ComboBoxAttachment" not in EDITOR:
+    fail("Every editable control type must remain connected to APVTS")
+
+import re
+control_counts = {}
+for match in re.finditer(r'add(?:Slider|Choice)\("([^"]+)"', EDITOR):
+    page = match.group(1)
+    control_counts[page] = control_counts.get(page, 0) + 1
+if not control_counts or max(control_counts.values()) > 30:
+    fail("A page exceeds the six-row, five-column control grid capacity")
+if control_counts.get("AFTERMATH", 0) != 25:
+    fail("AFTERMATH control inventory changed unexpectedly; review its grid layout")
 
 print("PASS: all editor pages and visual dashboards are present")
 print("PASS: displayed synthesis, filter, modulation, FX and master controls map to processor parameters")
