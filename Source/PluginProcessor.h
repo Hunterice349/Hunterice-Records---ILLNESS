@@ -140,6 +140,8 @@ private:
     // Crossfade old and new destinations so live routing/automation never hard-switches.
     std::array<int, 8> matrixActiveDestinations {};
     std::array<int, 8> matrixPreviousDestinations {};
+    // Keep only the latest requested destination while a crossfade is in flight.
+    std::array<int, 8> matrixQueuedDestinations {};
     std::array<juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear>, 8> matrixDestinationFades;
     std::array<float, 8> matrixRandomValues {};
     float matrixRandomPhase = 0.0f;
