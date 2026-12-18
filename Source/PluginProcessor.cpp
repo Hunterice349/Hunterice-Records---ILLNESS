@@ -529,10 +529,17 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
     filterAggressionSmoother.setTargetValue(parameters.getRawParameterValue("filter_self_osc")->load());
     envelopeCurveSmoother.setTargetValue(parameters.getRawParameterValue("trauma_curve")->load());
 
-    juce::MidiBuffer::Iterator midiIterator(midi);
+    auto midiIterator = midi.begin();
+    const auto midiEnd = midi.end();
     juce::MidiMessage nextMidiMessage;
     int nextMidiSample = 0;
-    bool hasNextMidiEvent = midiIterator.getNextEvent(nextMidiMessage, nextMidiSample);
+    bool hasNextMidiEvent = midiIterator != midiEnd;
+    if (hasNextMidiEvent)
+    {
+        const auto metadata = *midiIterator;
+        nextMidiMessage = metadata.getMessage();
+        nextMidiSample = metadata.samplePosition;
+    }
 
     // Resolve LFO parameter pointers once per block; never build Strings or search APVTS
     // parameter IDs inside the sample loop.
@@ -561,9 +568,9 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
 
     float lastAppliedResonance = -1.0f;
     float hostBpm = 120.0f;
-    if (auto* playHead = getPlayHead())
+    if (auto* audioPlayHead = getPlayHead())
     {
-        const auto position = playHead->getPosition();
+        const auto position = audioPlayHead->getPosition();
         if (position.hasValue())
         {
             const auto bpm = position->getBpm();
@@ -602,7 +609,14 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
                         filterEnvelope.noteOff();
                 }
             }
-            hasNextMidiEvent = midiIterator.getNextEvent(nextMidiMessage, nextMidiSample);
+            ++midiIterator;
+            hasNextMidiEvent = midiIterator != midiEnd;
+            if (hasNextMidiEvent)
+            {
+                const auto metadata = *midiIterator;
+                nextMidiMessage = metadata.getMessage();
+                nextMidiSample = metadata.samplePosition;
+            }
         }
 
         const auto cutoff = juce::jlimit(20.0f, (float) currentSampleRate * 0.45f,
