@@ -602,6 +602,10 @@ void IllnessAudioProcessor::prepareToPlay(double sampleRate, int)
     const auto delayCapacity = (size_t) juce::jmax(2.0, std::ceil(sampleRate * 2.1));
     for (auto& channelDelay : aftermathDelayBuffer)
         channelDelay.assign(delayCapacity, 0.0f);
+    for (auto& channelPreDelay : aftermathReverbPreDelayBuffer)
+        channelPreDelay.assign((size_t) juce::jmax(2.0, std::ceil(sampleRate * 0.251)), 0.0f);
+    aftermathReverbScratch.setSize(getTotalNumOutputChannels(), 512, false, true, false);
+    aftermathReverbPreDelayWritePosition = 0;
     aftermathDelayWritePosition = 0;
     aftermathDelayToneState = { 0.0f, 0.0f };
     aftermathDistortionToneState = { 0.0f, 0.0f };
@@ -613,6 +617,7 @@ void IllnessAudioProcessor::prepareToPlay(double sampleRate, int)
     resetFxSmoother(reverbRoomSmoother, parameters.getRawParameterValue("reverb_room_size")->load());
     resetFxSmoother(reverbDecaySmoother, parameters.getRawParameterValue("reverb_decay")->load());
     resetFxSmoother(reverbDampingSmoother, parameters.getRawParameterValue("reverb_damping")->load());
+    resetFxSmoother(reverbPreDelaySmoother, parameters.getRawParameterValue("reverb_predelay")->load());
     resetFxSmoother(reverbWetSmoother, parameters.getRawParameterValue("reverb_wet")->load());
     resetFxSmoother(delayFeedbackSmoother, parameters.getRawParameterValue("delay_feedback")->load());
     resetFxSmoother(delayTimeSmoother, parameters.getRawParameterValue("delay_time")->load());
@@ -658,6 +663,10 @@ void IllnessAudioProcessor::releaseResources()
     aftermathCompressor.reset();
     for (auto& channelDelay : aftermathDelayBuffer)
         std::fill(channelDelay.begin(), channelDelay.end(), 0.0f);
+    for (auto& channelPreDelay : aftermathReverbPreDelayBuffer)
+        std::fill(channelPreDelay.begin(), channelPreDelay.end(), 0.0f);
+    aftermathReverbScratch.clear();
+    aftermathReverbPreDelayWritePosition = 0;
     aftermathDelayToneState = { 0.0f, 0.0f };
     aftermathDistortionToneState = { 0.0f, 0.0f };
     aftermathDelayWritePosition = 0;
@@ -976,20 +985,48 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
     const auto room = reverbRoomSmoother.skip(blockSamples);
     const auto decay = reverbDecaySmoother.skip(blockSamples);
     const auto damping = reverbDampingSmoother.skip(blockSamples);
+    const auto preDelayMs = reverbPreDelaySmoother.skip(blockSamples);
     const auto reverbWet = reverbWetSmoother.skip(blockSamples);
     juce::Reverb::Parameters reverbParams;
-    // JUCE Reverb exposes roomSize rather than a separate decay-time parameter.
+    // Feed the reverb from a dedicated pre-delay line, then blend its wet output
+    // with the untouched dry synth. This keeps DISTANCE from delaying the dry path.
     reverbParams.roomSize = juce::jlimit(0.0f, 1.0f, room * (0.5f + decay));
     reverbParams.damping = damping;
-    reverbParams.wetLevel = reverbWet;
-    reverbParams.dryLevel = 1.0f - reverbWet;
+    reverbParams.wetLevel = 1.0f;
+    reverbParams.dryLevel = 0.0f;
     reverbParams.width = 1.0f;
     reverbParams.freezeMode = 0.0f;
     aftermathReverb.setParameters(reverbParams);
-    if (buffer.getNumChannels() >= 2)
-        aftermathReverb.processStereo(buffer.getWritePointer(0), buffer.getWritePointer(1), buffer.getNumSamples());
-    else if (buffer.getNumChannels() == 1)
-        aftermathReverb.processMono(buffer.getWritePointer(0), buffer.getNumSamples());
+    const auto fxChannels = juce::jmin(2, buffer.getNumChannels());
+    const auto preDelaySamples = (size_t) juce::jlimit(0.0, (double) aftermathReverbPreDelayBuffer[0].size() - 1.0,
+        std::round((double) preDelayMs * 0.001 * sampleRate));
+    for (int channel = 0; channel < fxChannels; ++channel)
+    {
+        const auto channelIndex = (size_t) channel;
+        auto* scratch = aftermathReverbScratch.getWritePointer(channel);
+        const auto* dry = buffer.getReadPointer(channel);
+        auto& line = aftermathReverbPreDelayBuffer[channelIndex];
+        for (int sample = 0; sample < blockSamples; ++sample)
+        {
+            const auto writePosition = aftermathReverbPreDelayWritePosition;
+            const auto readPosition = (writePosition + line.size() - preDelaySamples) % line.size();
+            scratch[sample] = line[readPosition];
+            line[writePosition] = dry[sample];
+            aftermathReverbPreDelayWritePosition = (writePosition + 1) % line.size();
+        }
+    }
+    if (fxChannels >= 2)
+        aftermathReverb.processStereo(aftermathReverbScratch.getWritePointer(0),
+            aftermathReverbScratch.getWritePointer(1), blockSamples);
+    else if (fxChannels == 1)
+        aftermathReverb.processMono(aftermathReverbScratch.getWritePointer(0), blockSamples);
+    for (int channel = 0; channel < fxChannels; ++channel)
+    {
+        auto* destination = buffer.getWritePointer(channel);
+        const auto* wet = aftermathReverbScratch.getReadPointer(channel);
+        for (int sample = 0; sample < blockSamples; ++sample)
+            destination[sample] += (wet[sample] - destination[sample]) * reverbWet;
+    }
 
     const auto chorusDepth = chorusDepthSmoother.skip(blockSamples);
     const auto chorusRate = chorusRateSmoother.skip(blockSamples);
