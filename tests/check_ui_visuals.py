@@ -53,6 +53,9 @@ if "DEPTH " not in EDITOR or "RANDOM " not in EDITOR or "MODEL PREVIEW" not in E
 if "depthLabel" not in EDITOR or "depth * 100.0f" not in EDITOR:
     fail("MATRIX overview must display each route's signed modulation depth")
 
+if "const auto column = slot / 4" not in EDITOR or "const auto row = slot % 4" not in EDITOR:
+    fail("MATRIX overview must use a readable two-column, four-row route layout")
+
 if "SRC " in EDITOR or "DST " in EDITOR:
     fail("MATRIX overview should show readable source and destination names, not numeric indices")
 
