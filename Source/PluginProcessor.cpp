@@ -129,6 +129,7 @@ public:
         initializeSmoother(waveform1Smoother, waveform1.get(), getSampleRate());
         initializeSmoother(waveform2Smoother, waveform2.get(), getSampleRate());
         initializeSmoother(unisonCountSmoother, voices.get(), getSampleRate());
+        initializeSmoother(curveSmoother, curve.get(), getSampleRate());
         noteVelocity = velocity;
         for (auto& p : phase1) p = random.nextFloat();
         for (auto& p : phase2) p = random.nextFloat();
@@ -170,6 +171,7 @@ public:
         updateEnvelope();
         const auto targetCount = juce::jlimit(1.0f, (float) maxUnisonVoices, voices.get());
         unisonCountSmoother.setTargetValue(targetCount);
+        curveSmoother.setTargetValue(curve.get());
         waveform1Smoother.setTargetValue(waveform1.get());
         waveform2Smoother.setTargetValue(waveform2.get());
         levelSmoother.setTargetValue(level.get());
@@ -266,7 +268,7 @@ public:
             }
             const auto envelopeValue = envelope.getNextSample();
             // TRAUMA bends both the attack and release contour without changing ADSR timing.
-            const auto curveValue = juce::jlimit(0.0f, 1.0f, curve.get());
+            const auto curveValue = juce::jlimit(0.0f, 1.0f, curveSmoother.getNextValue());
             const auto curveExponent = std::pow(4.0f, 0.5f - curveValue);
             signal *= std::pow(juce::jlimit(0.0f, 1.0f, envelopeValue), curveExponent)
                     * noteVelocity * master * 0.22f;
@@ -315,6 +317,7 @@ private:
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> subSmoother, noiseSmoother, driftSmoother;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> waveform1Smoother, waveform2Smoother;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> unisonCountSmoother;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> curveSmoother;
     juce::Random random;
     std::array<float, maxUnisonVoices> phase1 {};
     std::array<float, maxUnisonVoices> phase2 {};
