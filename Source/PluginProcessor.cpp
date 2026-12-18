@@ -108,9 +108,17 @@ public:
     void startNote(int midiNote, float velocity, juce::SynthesiserSound*, int) override
     {
         noteFrequency = (float) juce::MidiMessage::getMidiNoteInHertz(midiNote);
-        pitchBendSemitones = 0.0f;
         pitchBendSmoother.reset(getSampleRate(), 0.01);
-        pitchBendSmoother.setCurrentAndTargetValue(0.0f);
+        pitchBendSmoother.setCurrentAndTargetValue(pitchBendSemitones);
+        initializeSmoother(levelSmoother, level.get());
+        initializeSmoother(detuneSmoother, detune.get());
+        initializeSmoother(osc2LevelSmoother, osc2Level.get());
+        initializeSmoother(balanceSmoother, balance.get());
+        initializeSmoother(shapingSmoother, shaping.get());
+        initializeSmoother(fmSmoother, fm.get());
+        initializeSmoother(subSmoother, sub.get());
+        initializeSmoother(noiseSmoother, noise.get());
+        initializeSmoother(driftSmoother, drift.get());
         noteVelocity = velocity;
         for (auto& p : phase1) p = random.nextFloat();
         for (auto& p : phase2) p = random.nextFloat();
@@ -150,23 +158,32 @@ public:
 
         updateEnvelope();
         const auto count = juce::jlimit(1, maxUnisonVoices, juce::roundToInt(voices.get()));
-        const auto cents = detune.get();
-        const auto osc2Gain = osc2Level.get();
-        const auto mix = balance.get();
-        const auto shape = shaping.get();
-        const auto fmAmount = fm.get();
-        const auto subGain = sub.get();
-        const auto noiseGain = noise.get();
-        const auto driftAmount = drift.get();
         const auto waveA = juce::roundToInt(waveform1.get());
         const auto waveB = juce::roundToInt(waveform2.get());
-        const auto master = level.get();
+        levelSmoother.setTargetValue(level.get());
+        detuneSmoother.setTargetValue(detune.get());
+        osc2LevelSmoother.setTargetValue(osc2Level.get());
+        balanceSmoother.setTargetValue(balance.get());
+        shapingSmoother.setTargetValue(shaping.get());
+        fmSmoother.setTargetValue(fm.get());
+        subSmoother.setTargetValue(sub.get());
+        noiseSmoother.setTargetValue(noise.get());
+        driftSmoother.setTargetValue(drift.get());
 
         for (int i = 0; i < numSamples; ++i)
         {
             // Keep analog drift speed consistent at every host sample rate (0.25 Hz).
             driftPhase += (twoPi * 0.25f) / (float) getSampleRate();
             if (driftPhase >= twoPi) driftPhase -= twoPi;
+            const auto driftAmount = driftSmoother.getNextValue();
+            const auto cents = detuneSmoother.getNextValue();
+            const auto osc2Gain = osc2LevelSmoother.getNextValue();
+            const auto mix = balanceSmoother.getNextValue();
+            const auto shape = shapingSmoother.getNextValue();
+            const auto fmAmount = fmSmoother.getNextValue();
+            const auto subGain = subSmoother.getNextValue();
+            const auto noiseGain = noiseSmoother.getNextValue();
+            const auto master = levelSmoother.getNextValue();
             const auto pitchDrift = 1.0f + std::sin(driftPhase) * driftAmount * 0.0015f;
             const auto bend = pitchBendSmoother.getNextValue();
             const auto bentNoteFrequency = noteFrequency * std::pow(2.0f, bend / 12.0f);
@@ -225,6 +242,13 @@ private:
         std::atomic<float>* value = nullptr;
     };
 
+    static void initializeSmoother(juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear>& smoother,
+                                   float initialValue)
+    {
+        smoother.reset(44100.0, 0.01);
+        smoother.setCurrentAndTargetValue(initialValue);
+    }
+
     void updateEnvelope()
     {
         juce::ADSR::Parameters p;
@@ -238,6 +262,10 @@ private:
     Parameter level, voices, detune, waveform1, waveform2, osc2Level, balance;
     Parameter shaping, fm, sub, noise, drift, attack, decay, sustain, release;
     juce::ADSR envelope;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> levelSmoother, detuneSmoother;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> osc2LevelSmoother, balanceSmoother;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> shapingSmoother, fmSmoother;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> subSmoother, noiseSmoother, driftSmoother;
     juce::Random random;
     std::array<float, maxUnisonVoices> phase1 {};
     std::array<float, maxUnisonVoices> phase2 {};
