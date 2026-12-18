@@ -358,7 +358,10 @@ void IllnessAudioProcessorEditor::resized()
     const int gap = 8;
     const int buttonY = 94;
     const int buttonH = 30;
-    const int buttonW = (getWidth() - margin * 2 - gap * (pageButtons.size() - 1)) / pageButtons.size();
+    const int pageButtonCount = (int) pageButtons.size();
+    const int buttonW = pageButtonCount > 0
+        ? (getWidth() - margin * 2 - gap * (pageButtonCount - 1)) / pageButtonCount
+        : getWidth() - margin * 2;
     for (int i = 0; i < (int) pageButtons.size(); ++i)
         pageButtons[(size_t) i]->setBounds(margin + i * (buttonW + gap), buttonY, buttonW, buttonH);
 
