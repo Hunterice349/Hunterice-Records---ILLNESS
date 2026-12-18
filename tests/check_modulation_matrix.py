@@ -216,6 +216,8 @@ if 'case 4: return lfoRandomValue[(size_t) lfo]' not in PROCESSOR:
     fail("LFO waveform index 4 must remain Sample & Hold")
 if 'lfoWaveformSmoothers[(size_t) lfo].setCurrentAndTargetValue(' not in PROCESSOR:
     fail("LFO waveform smoother must initialize from restored APVTS state")
+if 'juce::jlimit(0.0f, 4.0f,' not in PROCESSOR:
+    fail("LFO waveform selector must be clamped to the five supported shapes")
 
 # Host tempo must be finite and bounded before driving tempo-synced LFOs.
 # LFO waveform selector automation must crossfade between adjacent shapes.
