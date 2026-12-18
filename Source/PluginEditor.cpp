@@ -196,6 +196,18 @@ IllnessAudioProcessorEditor::IllnessAudioProcessorEditor(IllnessAudioProcessor& 
     addSlider("ENV", "filter_release", "FILTER RELEASE");
     addSlider("ENV", "filter_env_depth", "SUFFERING");
 
+    const juce::StringArray matrixSources { "Off", "LFO 1", "LFO 2", "AMP ENV", "FILTER ENV", "PARANOIA", "INSTABILITY" };
+    const juce::StringArray matrixDestinations { "Off", "GAS / Cutoff", "HALLUCINATION / Resonance",
+        "SUFFOCATION / Filter Drive", "CHOKING / Filter Env", "PRESSURE / Filter FM",
+        "OBSTRUCTION / Mode Blend", "AGGRESSION / Self Osc" };
+    for (int slot = 1; slot <= 8; ++slot)
+    {
+        const auto suffix = juce::String(slot);
+        addChoice("MATRIX", "matrix" + suffix + "_source", "ROUTE " + suffix + " SOURCE", matrixSources);
+        addChoice("MATRIX", "matrix" + suffix + "_destination", "ROUTE " + suffix + " TARGET", matrixDestinations);
+        addSlider("MATRIX", "matrix" + suffix + "_depth", "ROUTE " + suffix + " DEPTH");
+    }
+
     addSlider("AFTERMATH", "reverb_room_size", "HAUNTING");
     addSlider("AFTERMATH", "reverb_decay", "ETERNITY");
     addSlider("AFTERMATH", "reverb_damping", "COLDNESS");
@@ -347,7 +359,8 @@ void IllnessAudioProcessorEditor::addSlider(const juce::String& page, const juce
              || id == "final_fx_wet" || id == "final_saturation" || id == "final_soft_clip"
              || id == "master_output"
              || id == "lfo1_amount" || id == "lfo1_randomness" || id == "lfo1_shape"
-             || id == "lfo2_amount" || id == "lfo2_randomness" || id == "lfo2_shape")
+             || id == "lfo2_amount" || id == "lfo2_randomness" || id == "lfo2_shape"
+             || (id.startsWith("matrix") && id.endsWith("_depth")))
     {
         suffix = "%";
         decimals = 0;
