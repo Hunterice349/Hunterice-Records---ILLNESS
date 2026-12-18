@@ -249,7 +249,9 @@ namespace
             "SUFFOCATION / Filter Drive", "CHOKING / Filter Env", "PRESSURE / Filter FM",
             "OBSTRUCTION / Mode Blend", "AGGRESSION / Self Osc", "REPETITION / Delay Feedback",
             "HAUNTED / Delay Wet", "BRUTALITY / Distortion Drive", "CONTAMINATION / Distortion Wet",
-            "FLESH / Pitch", "POSSESSION / Osc Balance", "MALFORMATION / Wave Shape", "MUTILATION / Oscillator FM" };
+            "FLESH / Pitch", "POSSESSION / Osc Balance", "MALFORMATION / Wave Shape", "MUTILATION / Oscillator FM",
+            "MADNESS / Ring Mod", "DISTORTED REALITY / Wavefold", "PARANOIA / Random Pitch",
+            "DEGENERATION / Nonlinear Drive", "DISSOCIATION / FM" };
 
         for (int slot = 0; slot < 8; ++slot)
         {
