@@ -62,7 +62,7 @@ for source_case in range(1, 7):
 
 # Verify every destination is implemented inside the actual routing lambda.
 route_match = re.search(
-    r'const auto applyDestination = \\[&\\]\\(int destination, float amount\\)\\s*\\{(.*?)\\n            \\};',
+    r'const auto applyDestination = \[&\]\(int destination, float amount\)\s*\{(.*?)\n            \};',
     PROCESSOR, re.S
 )
 if not route_match:
