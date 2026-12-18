@@ -479,9 +479,10 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
             {
                 const int channel = juce::jlimit(1, 16, nextMidiMessage.getChannel()) - 1;
                 const int note = juce::jlimit(0, 127, nextMidiMessage.getNoteNumber());
-                if (!heldMidiNotes[(size_t) channel][(size_t) note])
+                auto& heldCount = heldMidiNotes[(size_t) channel][(size_t) note];
+                if (heldCount < 255)
                 {
-                    heldMidiNotes[(size_t) channel][(size_t) note] = true;
+                    ++heldCount;
                     if (++activeMidiNoteCount == 1)
                         filterEnvelope.noteOn();
                 }
@@ -490,9 +491,10 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
             {
                 const int channel = juce::jlimit(1, 16, nextMidiMessage.getChannel()) - 1;
                 const int note = juce::jlimit(0, 127, nextMidiMessage.getNoteNumber());
-                if (heldMidiNotes[(size_t) channel][(size_t) note])
+                auto& heldCount = heldMidiNotes[(size_t) channel][(size_t) note];
+                if (heldCount > 0)
                 {
-                    heldMidiNotes[(size_t) channel][(size_t) note] = false;
+                    --heldCount;
                     activeMidiNoteCount = juce::jmax(0, activeMidiNoteCount - 1);
                     if (activeMidiNoteCount == 0)
                         filterEnvelope.noteOff();
