@@ -35,7 +35,7 @@ private:
     IllnessAudioProcessor& audioProcessor;
     std::vector<std::unique_ptr<Control>> controls;
     std::vector<std::unique_ptr<juce::TextButton>> pageButtons;
-    juce::StringArray pageNames { "FLESH", "FILTER", "MOD", "LFO", "ENV", "MATRIX", "AFTERMATH", "FINAL DECAY" };
+    juce::StringArray pageNames { "FLESH", "FILTER", "MOD", "LFO", "ENV", "AFTERMATH", "FINAL DECAY", "MATRIX" };
     int activePage = 0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(IllnessAudioProcessorEditor)
