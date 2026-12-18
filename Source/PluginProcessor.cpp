@@ -658,6 +658,7 @@ void IllnessAudioProcessor::releaseResources()
     for (auto& channelDelay : aftermathDelayBuffer)
         std::fill(channelDelay.begin(), channelDelay.end(), 0.0f);
     aftermathDelayToneState = { 0.0f, 0.0f };
+    aftermathDistortionToneState = { 0.0f, 0.0f };
     aftermathDelayWritePosition = 0;
 }
 
@@ -950,9 +951,10 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
                     default: break;
                 }
                 const auto toneCoeff = 0.02f + distortionTone * 0.96f;
-                aftermathDelayToneState[(size_t) juce::jlimit(0, 1, channel)] += toneCoeff
-                    * (shaped - aftermathDelayToneState[(size_t) juce::jlimit(0, 1, channel)]);
-                shaped = aftermathDelayToneState[(size_t) juce::jlimit(0, 1, channel)];
+                const auto toneChannel = (size_t) juce::jlimit(0, 1, channel);
+                aftermathDistortionToneState[toneChannel] += toneCoeff
+                    * (shaped - aftermathDistortionToneState[toneChannel]);
+                shaped = aftermathDistortionToneState[toneChannel];
                 value += (shaped - value) * distortionWet;
             }
 
@@ -967,30 +969,31 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
     }
 
     // Stereo modulation, ambience and dynamics run on the completed synth/filter block.
-    const auto room = reverbRoomSmoother.getNextValue();
-    const auto decay = reverbDecaySmoother.getNextValue();
-    const auto damping = reverbDampingSmoother.getNextValue();
-    const auto reverbWet = reverbWetSmoother.getNextValue();
+    // Advance block-rate effect controls by the full block length. Calling
+    // getNextValue() only once here would stretch a 20 ms ramp into many seconds.
+    const auto blockSamples = buffer.getNumSamples();
+    const auto room = reverbRoomSmoother.skip(blockSamples);
+    const auto decay = reverbDecaySmoother.skip(blockSamples);
+    const auto damping = reverbDampingSmoother.skip(blockSamples);
+    const auto reverbWet = reverbWetSmoother.skip(blockSamples);
     juce::Reverb::Parameters reverbParams;
-    reverbParams.roomSize = room;
+    // JUCE Reverb exposes roomSize rather than a separate decay-time parameter.
+    reverbParams.roomSize = juce::jlimit(0.0f, 1.0f, room * (0.5f + decay));
     reverbParams.damping = damping;
     reverbParams.wetLevel = reverbWet;
     reverbParams.dryLevel = 1.0f - reverbWet;
     reverbParams.width = 1.0f;
     reverbParams.freezeMode = 0.0f;
     aftermathReverb.setParameters(reverbParams);
-    // Map ETERNITY to the reverb's room feedback scale without altering the wet/dry law.
-    reverbParams.roomSize = juce::jlimit(0.0f, 1.0f, room * (0.5f + decay));
-    aftermathReverb.setParameters(reverbParams);
     if (buffer.getNumChannels() >= 2)
         aftermathReverb.processStereo(buffer.getWritePointer(0), buffer.getWritePointer(1), buffer.getNumSamples());
     else if (buffer.getNumChannels() == 1)
         aftermathReverb.processMono(buffer.getWritePointer(0), buffer.getNumSamples());
 
-    const auto chorusDepth = chorusDepthSmoother.getNextValue();
-    const auto chorusRate = chorusRateSmoother.getNextValue();
-    const auto chorusWidth = chorusWidthSmoother.getNextValue();
-    const auto chorusWet = chorusWetSmoother.getNextValue();
+    const auto chorusDepth = chorusDepthSmoother.skip(blockSamples);
+    const auto chorusRate = chorusRateSmoother.skip(blockSamples);
+    const auto chorusWidth = chorusWidthSmoother.skip(blockSamples);
+    const auto chorusWet = chorusWetSmoother.skip(blockSamples);
     aftermathChorus.setRate(juce::jlimit(0.05f, 8.0f, chorusRate));
     aftermathChorus.setDepth(chorusDepth);
     aftermathChorus.setCentreDelay(juce::jlimit(1.0f, 100.0f, 7.0f + chorusWidth * 12.0f));
@@ -1003,11 +1006,11 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
         aftermathChorus.process(fxContext);
     }
 
-    aftermathCompressor.setThreshold(compressorThresholdSmoother.getNextValue());
-    aftermathCompressor.setRatio(compressorRatioSmoother.getNextValue());
-    aftermathCompressor.setAttack(compressorAttackSmoother.getNextValue());
-    aftermathCompressor.setRelease(compressorReleaseSmoother.getNextValue());
-    const auto makeup = juce::Decibels::decibelsToGain(compressorMakeupSmoother.getNextValue());
+    aftermathCompressor.setThreshold(compressorThresholdSmoother.skip(blockSamples));
+    aftermathCompressor.setRatio(compressorRatioSmoother.skip(blockSamples));
+    aftermathCompressor.setAttack(compressorAttackSmoother.skip(blockSamples));
+    aftermathCompressor.setRelease(compressorReleaseSmoother.skip(blockSamples));
+    const auto makeup = juce::Decibels::decibelsToGain(compressorMakeupSmoother.skip(blockSamples));
     juce::dsp::AudioBlock<float> compressorBlock(buffer);
     juce::dsp::ProcessContextReplacing<float> compressorContext(compressorBlock);
     aftermathCompressor.process(compressorContext);
