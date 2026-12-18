@@ -395,6 +395,15 @@ public:
             signal *= std::pow(juce::jlimit(0.0f, 1.0f, envelopeValue), curveExponent)
                     * noteVelocity * master * 0.22f;
 
+            // Final per-voice guard: keep invalid parameter/envelope states from
+            // contaminating the host buffer even after the DC-blocker stage.
+            if (!std::isfinite(signal))
+            {
+                signal = 0.0f;
+                dcBlockerInput = 0.0f;
+                dcBlockerOutput = 0.0f;
+            }
+
             for (int channel = 0; channel < output.getNumChannels(); ++channel)
                 output.addSample(channel, startSample + i, signal);
         }
