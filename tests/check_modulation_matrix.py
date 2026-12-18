@@ -208,6 +208,30 @@ if 'auto state = parameters.copyState();' not in PROCESSOR:
 if 'parameters.replaceState(restoredState);' not in PROCESSOR:
     fail("Project restore no longer restores the complete APVTS state")
 
+# Releasing the audio device or rejecting an oversized host block must
+# clear the oscillator bridge so old modulation cannot leak into a later run.
+release_block = re.search(
+    r'void IllnessAudioProcessor::releaseResources\(\)\s*\{(.*?)\n\}', PROCESSOR, re.S
+)
+if not release_block:
+    fail("Could not locate releaseResources reset handling")
+for required in (
+    "matrixOscillatorModulation",
+    "modulation.store(0.0f, std::memory_order_relaxed)",
+    "matrixAmpEnvelope.reset()",
+    "filterEnvelope.reset()",
+):
+    if required not in release_block.group(1):
+        fail(f"Missing MATRIX/audio reset safeguard in releaseResources: {required}")
+
+oversize_guard = re.search(
+    r'if \(buffer.getNumSamples\(\) > preparedSamples.*?\n    \}', PROCESSOR, re.S
+)
+if not oversize_guard:
+    fail("Could not locate oversized-host-block safety guard")
+if "matrixOscillatorModulation" not in oversize_guard.group(0):
+    fail("Oversized host blocks must clear the oscillator MATRIX bridge")
+
 print(
     "PASS: MATRIX regression audit — "
     f"{len(processor_sources)-1} sources, "
