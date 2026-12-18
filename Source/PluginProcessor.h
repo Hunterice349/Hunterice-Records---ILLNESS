@@ -77,6 +77,7 @@ private:
     juce::dsp::Compressor<float> aftermathCompressor;
     std::array<std::vector<float>, 2> aftermathDelayBuffer;
     std::array<float, 2> aftermathDelayToneState { 0.0f, 0.0f };
+    std::array<float, 2> aftermathDistortionToneState { 0.0f, 0.0f };
     size_t aftermathDelayWritePosition = 0;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> reverbRoomSmoother;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> reverbDecaySmoother;
