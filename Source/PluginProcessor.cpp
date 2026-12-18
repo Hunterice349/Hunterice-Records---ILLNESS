@@ -1527,6 +1527,19 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
             // OBSTRUCTION blends the selected filter response with its unfiltered input.
             value = dry + (filtered - dry) * modulatedModeBlend;
 
+            // Keep invalid filter states out of all downstream effect memories.
+            // Reset the affected channel's state so one bad sample cannot poison
+            // the delay/reverb feedback path for the rest of the session.
+            const auto stateChannel = (size_t) juce::jlimit(0, 1, channel);
+            if (!std::isfinite(value))
+            {
+                value = 0.0f;
+                aftermathDistortionToneState[stateChannel] = 0.0f;
+                aftermathDelayToneState[stateChannel] = 0.0f;
+                for (auto& activeFilter : filters)
+                    activeFilter.reset();
+            }
+
             // Preserve the post-filter signal for FINAL DECAY global FX wet/dry.
             finalDryBuffer.setSample(channel, sample, value);
 
@@ -1553,12 +1566,17 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
                 value += (shaped - value) * distortionWet;
             }
 
-            const auto delayed = channel == 0 ? crossLeft : crossRight;
-            const auto delayInput = value;
-            value += delayed * delayWet;
+            const auto delayedRaw = channel == 0 ? crossLeft : crossRight;
+            const auto delayed = std::isfinite(delayedRaw) ? delayedRaw : 0.0f;
+            const auto delayInput = std::isfinite(value) ? value : 0.0f;
+            value = delayInput + delayed * delayWet;
             if (channel < 2)
-                aftermathDelayBuffer[(size_t) channel][aftermathDelayWritePosition] = delayInput + delayed * delayFeedback;
-            buffer.setSample(channel, sample, value);
+            {
+                const auto feedbackSample = delayInput + delayed * delayFeedback;
+                aftermathDelayBuffer[(size_t) channel][aftermathDelayWritePosition] =
+                    std::isfinite(feedbackSample) ? feedbackSample : 0.0f;
+            }
+            buffer.setSample(channel, sample, std::isfinite(value) ? value : 0.0f);
         }
         aftermathDelayWritePosition = (aftermathDelayWritePosition + 1) % aftermathDelayBuffer[0].size();
     }
