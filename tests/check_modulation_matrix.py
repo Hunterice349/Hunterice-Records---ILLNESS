@@ -221,8 +221,8 @@ if 'juce::jlimit(0.0f, 4.0f,' not in PROCESSOR:
 
 # Host tempo must be finite and bounded before driving tempo-synced LFOs.
 # LFO waveform selector automation must crossfade between adjacent shapes.
-if "lfoWaveformSmoothers[lfo].setTargetValue(lfoWaveformParams[lfo]->load" not in PROCESSOR:
-    fail("LFO waveform automation is not smoothed")
+if "lfoWaveformSmoothers[lfo].setTargetValue(juce::jlimit(0.0f, 4.0f," not in PROCESSOR:
+    fail("LFO waveform automation is not smoothed and bounded")
 if "lfoWaveformSmoothers[(size_t) lfo].getNextValue()" not in PROCESSOR:
     fail("LFO waveform smoother is not consumed per sample")
 if "waveformLower" not in PROCESSOR or "waveformUpper" not in PROCESSOR or "waveformBlend" not in PROCESSOR:
