@@ -443,7 +443,47 @@ juce::AudioProcessorValueTreeState::ParameterLayout IllnessAudioProcessor::creat
     std::vector<std::unique_ptr<RangedAudioParameter>> p;
     const auto addFloat = [&p](const String& id, const String& name, NormalisableRange<float> range, float value)
     {
-        p.push_back(std::make_unique<AudioParameterFloat>(ParameterID { id, 1 }, name, range, value));
+        // Display units are metadata only: parameter IDs, raw DSP values, ranges,
+        // defaults and normalized host automation values remain unchanged.
+        String unit;
+        if (id == "filter_cutoff" || id == "filter_fm_rate"
+            || id == "ring_mod_frequency" || id == "chorus_rate"
+            || id == "lfo1_rate" || id == "lfo2_rate")
+            unit = "Hz";
+        else if (id == "amp_attack" || id == "amp_decay" || id == "amp_release"
+                 || id == "filter_attack" || id == "filter_decay" || id == "filter_release"
+                 || id == "lfo1_delay" || id == "lfo2_delay")
+            unit = "s";
+        else if (id == "reverb_predelay" || id == "delay_time"
+                 || id == "compressor_attack" || id == "compressor_release")
+            unit = "ms";
+        else if (id == "unison_detune")
+            unit = "cents";
+        else if (id == "unison_voices" || id == "chorus_voices")
+            unit = "voices";
+        else if (id == "lfo1_phase" || id == "lfo2_phase")
+            unit = "deg";
+        else if (id == "compressor_threshold" || id == "compressor_makeup")
+            unit = "dB";
+        else if (range.getStart() == 0.0f && range.getEnd() == 1.0f)
+            unit = "%";
+
+        auto attributes = AudioParameterFloatAttributes().withLabel(unit);
+        if (unit == "%")
+        {
+            attributes = attributes
+                .withStringFromValueFunction([](float parameterValue, int)
+                {
+                    return String(roundToInt(parameterValue * 100.0f)) + "%";
+                })
+                .withValueFromStringFunction([](const String& text)
+                {
+                    return jlimit(0.0f, 1.0f, text.getFloatValue() * 0.01f);
+                });
+        }
+
+        p.push_back(std::make_unique<AudioParameterFloat>(
+            ParameterID { id, 1 }, name, range, value, attributes));
     };
 
     // FLESH GENERATOR — stable parameter IDs preserve existing project automation.
