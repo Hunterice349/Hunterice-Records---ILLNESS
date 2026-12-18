@@ -26,3 +26,22 @@ jobs:
         with:
           name: ILLNESS-Windows-VST3
           path: build/ILLNESS_artefacts/Release/VST3/
+
+      - name: Install Inno Setup
+        run: choco install innosetup --yes --no-progress
+
+      - name: Build Windows Installer
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\\Inno Setup 6\\ISCC.exe"
+          if (!(Test-Path $iscc)) { throw "Inno Setup compiler was not found: $iscc" }
+          & $iscc "installer/ILLNESS.iss"
+          if (!(Test-Path "build/installer-output/ILLNESS-Setup-x64.exe")) {
+            throw "Windows installer output was not created."
+          }
+
+      - name: Upload Windows Installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: ILLNESS-Windows-Installer
+          path: build/installer-output/ILLNESS-Setup-x64.exe
