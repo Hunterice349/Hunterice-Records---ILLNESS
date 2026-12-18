@@ -29,6 +29,8 @@ for fragment, description in (
     ("std::atan(signal * drive) / std::atan(drive)", "normalized nonlinear saturation"),
     ("dissociationAmount * 0.3f", "independent DISSOCIATION FM"),
     ("randomPitchDepth * 12.0f", "bounded one-octave PARANOIA depth"),
+    ("initialRandomPitchDepth", "PARANOIA depth initialized at note-on"),
+    ("randomPitchOffsetSmoother.setTargetValue(randomPitchTarget)", "smooth initial PARANOIA pitch transition"),
     ("dcBlockerCoefficient = std::exp(-twoPi * 2.0f / (float) getSampleRate())", "sample-rate-aware DC blocker"),
     ("std::isfinite(dcBlocked)", "non-finite DC blocker protection"),
     ("std::isfinite(signal) ? signal : 0.0f", "sanitize signal before storing blocker history"),
