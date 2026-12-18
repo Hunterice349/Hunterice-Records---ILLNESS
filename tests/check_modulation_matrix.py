@@ -157,6 +157,10 @@ for required in (
 ):
     if required not in cc121_block.group(1):
         fail(f"MIDI CC121 does not safely release sustained MATRIX notes: {required}")
+if "heldMidiNotes[channel]" in cc121_block.group(1):
+    fail("MIDI CC121 must preserve physically held keys")
+if "sustainedMidiNotes[channel]" not in cc121_block.group(1):
+    fail("MIDI CC121 must clear sustain-held notes on the affected channel")
 
 if "std::array<std::atomic<float>, 4> matrixOscillatorModulation" not in HEADER:
     fail("Oscillator modulation bridge is missing")
