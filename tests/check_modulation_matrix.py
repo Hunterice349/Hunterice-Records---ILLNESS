@@ -164,6 +164,8 @@ if "sustainedMidiNotes[channel]" not in cc121_block.group(1):
 
 # Reset All Controllers must also centre the channel pitch wheel, including
 # when no voice is active to receive the controller event.
+if "void handlePitchWheel(int midiChannel, int wheelValue) override" not in HEADER:
+    fail("Channel pitch bend must be captured even when no synth voice is active")
 if "void handleController(int midiChannel, int controllerNumber, int controllerValue) override" not in HEADER:
     fail("MIDI CC121 does not reset channel pitch-bend state")
 cc121_handler = HEADER[HEADER.index("void handleController"):HEADER.index("private:", HEADER.index("void handleController"))]
