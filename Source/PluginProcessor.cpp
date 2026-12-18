@@ -627,7 +627,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout IllnessAudioProcessor::creat
     addFloat("final_saturation", "DREADFULNESS", { 0.0f, 1.0f }, 0.0f);
     addFloat("final_soft_clip", "COLLAPSE", { 0.0f, 1.0f }, 0.0f);
     addFloat("master_output", "DEVOUR", { 0.0f, 1.0f }, 0.8f);
-    addFloat("master_limiter", "DEATH", { 0.0f, 1.0f }, 1.0f);
+    addFloat("master_limiter", "DEATH", { 0.0f, 1.0f, 1.0f }, 1.0f);
     return { p.begin(), p.end() };
 }
 
