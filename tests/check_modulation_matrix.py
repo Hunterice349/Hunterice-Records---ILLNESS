@@ -50,7 +50,7 @@ expected_destinations = [
     "CHOKING / Filter Env", "PRESSURE / Filter FM", "OBSTRUCTION / Mode Blend",
     "AGGRESSION / Self Osc", "REPETITION / Delay Feedback", "HAUNTED / Delay Wet",
     "BRUTALITY / Distortion Drive", "CONTAMINATION / Distortion Wet",
-    "FLESH / Pitch", "POSSESSION / Osc Balance", "MALFORMATION / Wave Shape",
+    "FLESH / Pitch (±24 semitones)", "POSSESSION / Osc Balance", "MALFORMATION / Wave Shape",
     "MUTILATION / Oscillator FM",
 ]
 if processor_sources != expected_sources:
