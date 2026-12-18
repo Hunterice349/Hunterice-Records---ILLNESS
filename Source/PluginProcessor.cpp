@@ -586,8 +586,8 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
                 case 4: wave = lfoRandomValue[(size_t) lfo]; break;
                 default: wave = std::sin(twoPi * phase); break;
             }
-            const auto shaped = std::tanh(wave * (1.0f + shape * 8.0f))
-                              / std::tanh(1.0f + shape * 8.0f);
+            const auto saturatedWave = std::tanh(wave * 9.0f) / std::tanh(9.0f);
+            const auto shaped = wave + (saturatedWave - wave) * shape;
             const auto modulated = shaped * (1.0f - randomness) + lfoRandomValue[(size_t) lfo] * randomness;
             const auto delayGain = delay <= 0.0f ? 1.0f
                 : juce::jlimit(0.0f, 1.0f, lfoDelayElapsed[(size_t) lfo] / delay);
