@@ -1164,7 +1164,7 @@ double IllnessAudioProcessor::getTailLengthSeconds() const
     if (parameters.getRawParameterValue("final_fx_wet")->load(std::memory_order_relaxed) <= 0.0001f)
         return tailSeconds;
     if (parameters.getRawParameterValue("reverb_wet")->load(std::memory_order_relaxed) > 0.0001f)
-        tailSeconds = 8.0;
+        tailSeconds = juce::jmax(tailSeconds, 8.0);
 
     if (parameters.getRawParameterValue("delay_wet")->load(std::memory_order_relaxed) > 0.0001f)
     {
