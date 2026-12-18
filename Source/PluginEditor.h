@@ -4,12 +4,13 @@
 #include <memory>
 #include <vector>
 
-class IllnessAudioProcessorEditor final : public juce::AudioProcessorEditor
+class IllnessAudioProcessorEditor final : public juce::AudioProcessorEditor, private juce::Timer
 {
 public:
     explicit IllnessAudioProcessorEditor(IllnessAudioProcessor&);
     void paint(juce::Graphics&) override;
     void resized() override;
+    void timerCallback() override;
 
 private:
     struct Control
