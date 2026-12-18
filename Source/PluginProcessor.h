@@ -53,6 +53,8 @@ public:
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
     std::array<std::atomic<float>, 16> channelPitchBendSemitones {};
+    // Matrix-to-oscillator bridge; updated by the block processor and smoothed per voice.
+    std::array<std::atomic<float>, 4> matrixOscillatorModulation {};
     IllnessPitchBendSynthesiser synthesiser;
     std::array<juce::dsp::StateVariableTPTFilter<float>, 3> filters;
     double currentSampleRate = 44100.0;
