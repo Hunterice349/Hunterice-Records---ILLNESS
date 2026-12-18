@@ -592,7 +592,9 @@ void IllnessAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock
     filterAggressionSmoother.setCurrentAndTargetValue(parameters.getRawParameterValue("filter_self_osc")->load());
     envelopeCurveSmoother.setCurrentAndTargetValue(parameters.getRawParameterValue("trauma_curve")->load());
     // Prepare AFTERMATH processors off the audio thread; delay memory is preallocated.
-    const juce::dsp::ProcessSpec fxSpec { sampleRate, 512, (juce::uint32) getTotalNumOutputChannels() };
+    const auto fxBufferSize = juce::jmax(512, samplesPerBlock);
+    const juce::dsp::ProcessSpec fxSpec { sampleRate, (juce::uint32) fxBufferSize,
+        (juce::uint32) getTotalNumOutputChannels() };
     aftermathReverb.setSampleRate(sampleRate);
     aftermathReverb.reset();
     for (auto& chorusVoice : aftermathChorusVoices)
@@ -600,7 +602,6 @@ void IllnessAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock
         chorusVoice.prepare(fxSpec);
         chorusVoice.reset();
     }
-    const auto fxBufferSize = juce::jmax(512, samplesPerBlock);
     aftermathChorusScratch.setSize(getTotalNumOutputChannels(), fxBufferSize, false, true, false);
     aftermathChorusDry.setSize(getTotalNumOutputChannels(), fxBufferSize, false, true, false);
     aftermathCompressor.prepare(fxSpec);
@@ -610,7 +611,7 @@ void IllnessAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock
         channelDelay.assign(delayCapacity, 0.0f);
     for (auto& channelPreDelay : aftermathReverbPreDelayBuffer)
         channelPreDelay.assign((size_t) juce::jmax(2.0, std::ceil(sampleRate * 0.251)), 0.0f);
-    aftermathReverbScratch.setSize(getTotalNumOutputChannels(), 512, false, true, false);
+    aftermathReverbScratch.setSize(getTotalNumOutputChannels(), fxBufferSize, false, true, false);
     aftermathReverbPreDelayWritePosition = 0;
     aftermathDelayWritePosition = 0;
     aftermathDelayToneState = { 0.0f, 0.0f };
