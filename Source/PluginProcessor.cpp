@@ -530,7 +530,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout IllnessAudioProcessor::creat
     return { p.begin(), p.end() };
 }
 
-void IllnessAudioProcessor::prepareToPlay(double sampleRate, int)
+void IllnessAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
 {
     currentSampleRate = sampleRate;
     synthesiser.setCurrentPlaybackSampleRate(sampleRate);
@@ -595,8 +595,14 @@ void IllnessAudioProcessor::prepareToPlay(double sampleRate, int)
     const juce::dsp::ProcessSpec fxSpec { sampleRate, 512, (juce::uint32) getTotalNumOutputChannels() };
     aftermathReverb.setSampleRate(sampleRate);
     aftermathReverb.reset();
-    aftermathChorus.prepare(fxSpec);
-    aftermathChorus.reset();
+    for (auto& chorusVoice : aftermathChorusVoices)
+    {
+        chorusVoice.prepare(fxSpec);
+        chorusVoice.reset();
+    }
+    const auto fxBufferSize = juce::jmax(512, samplesPerBlock);
+    aftermathChorusScratch.setSize(getTotalNumOutputChannels(), fxBufferSize, false, true, false);
+    aftermathChorusDry.setSize(getTotalNumOutputChannels(), fxBufferSize, false, true, false);
     aftermathCompressor.prepare(fxSpec);
     aftermathCompressor.reset();
     const auto delayCapacity = (size_t) juce::jmax(2.0, std::ceil(sampleRate * 2.1));
@@ -659,7 +665,10 @@ void IllnessAudioProcessor::releaseResources()
     for (auto& activeFilter : filters)
         activeFilter.reset();
     aftermathReverb.reset();
-    aftermathChorus.reset();
+    for (auto& chorusVoice : aftermathChorusVoices)
+        chorusVoice.reset();
+    aftermathChorusScratch.clear();
+    aftermathChorusDry.clear();
     aftermathCompressor.reset();
     for (auto& channelDelay : aftermathDelayBuffer)
         std::fill(channelDelay.begin(), channelDelay.end(), 0.0f);
@@ -1003,16 +1012,18 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
     for (int sample = 0; sample < blockSamples; ++sample)
     {
         const auto writePosition = aftermathReverbPreDelayWritePosition;
-        const auto readPosition = (writePosition + aftermathReverbPreDelayBuffer[0].size()
-            - preDelaySamples) % aftermathReverbPreDelayBuffer[0].size();
+        const auto lineSize = aftermathReverbPreDelayBuffer[0].size();
+        const auto readPosition = (writePosition + lineSize - preDelaySamples) % lineSize;
         for (int channel = 0; channel < fxChannels; ++channel)
         {
             const auto channelIndex = (size_t) channel;
             auto& line = aftermathReverbPreDelayBuffer[channelIndex];
-            aftermathReverbScratch.setSample(channel, sample, line[readPosition]);
-            line[writePosition] = buffer.getSample(channel, sample);
+            const auto drySample = buffer.getSample(channel, sample);
+            aftermathReverbScratch.setSample(channel, sample,
+                preDelaySamples == 0 ? drySample : line[readPosition]);
+            line[writePosition] = drySample;
         }
-        aftermathReverbPreDelayWritePosition = (writePosition + 1) % aftermathReverbPreDelayBuffer[0].size();
+        aftermathReverbPreDelayWritePosition = (writePosition + 1) % lineSize;
     }
     if (fxChannels >= 2)
         aftermathReverb.processStereo(aftermathReverbScratch.getWritePointer(0),
@@ -1031,16 +1042,39 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
     const auto chorusRate = chorusRateSmoother.skip(blockSamples);
     const auto chorusWidth = chorusWidthSmoother.skip(blockSamples);
     const auto chorusWet = chorusWetSmoother.skip(blockSamples);
-    aftermathChorus.setRate(juce::jlimit(0.05f, 8.0f, chorusRate));
-    aftermathChorus.setDepth(chorusDepth);
-    aftermathChorus.setCentreDelay(juce::jlimit(1.0f, 100.0f, 7.0f + chorusWidth * 12.0f));
-    aftermathChorus.setFeedback(juce::jlimit(-0.95f, 0.95f, (chorusWidth - 0.5f) * 0.3f));
-    aftermathChorus.setMix(chorusWet);
+    const auto chorusVoiceCount = juce::jlimit(1, 8, juce::roundToInt(
+        parameters.getRawParameterValue("chorus_voices")->load(std::memory_order_relaxed)));
     if (chorusWet > 0.0001f)
     {
-        juce::dsp::AudioBlock<float> fxBlock(buffer);
-        juce::dsp::ProcessContextReplacing<float> fxContext(fxBlock);
-        aftermathChorus.process(fxContext);
+        // Each chorus voice processes the same dry source independently. Their wet
+        // outputs are averaged, then blended with the untouched dry signal.
+        aftermathChorusDry.makeCopyOf(buffer, true);
+        buffer.clear();
+        for (int voice = 0; voice < chorusVoiceCount; ++voice)
+        {
+            aftermathChorusScratch.makeCopyOf(aftermathChorusDry, true);
+            auto& chorus = aftermathChorusVoices[(size_t) voice];
+            const auto voicePosition = (float) voice - (float) (chorusVoiceCount - 1) * 0.5f;
+            chorus.setRate(juce::jlimit(0.05f, 8.0f, chorusRate * (0.82f + 0.07f * (float) voice)));
+            chorus.setDepth(chorusDepth);
+            chorus.setCentreDelay(juce::jlimit(1.0f, 100.0f,
+                7.0f + chorusWidth * 12.0f + voicePosition * 1.25f));
+            chorus.setFeedback(0.0f);
+            chorus.setMix(1.0f);
+            juce::dsp::AudioBlock<float> voiceBlock(aftermathChorusScratch);
+            juce::dsp::ProcessContextReplacing<float> voiceContext(voiceBlock);
+            chorus.process(voiceContext);
+            for (int channel = 0; channel < buffer.getNumChannels(); ++channel)
+                buffer.addFrom(channel, 0, aftermathChorusScratch, channel, 0, blockSamples,
+                    1.0f / (float) chorusVoiceCount);
+        }
+        for (int channel = 0; channel < buffer.getNumChannels(); ++channel)
+        {
+            auto* wet = buffer.getWritePointer(channel);
+            const auto* dry = aftermathChorusDry.getReadPointer(channel);
+            for (int sample = 0; sample < blockSamples; ++sample)
+                wet[sample] = dry[sample] + (wet[sample] - dry[sample]) * chorusWet;
+        }
     }
 
     aftermathCompressor.setThreshold(compressorThresholdSmoother.skip(blockSamples));
