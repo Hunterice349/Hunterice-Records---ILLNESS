@@ -275,8 +275,12 @@ void IllnessAudioProcessorEditor::addSlider(const juce::String& page, const juce
              || id == "lfo1_rate" || id == "lfo2_rate")
         suffix = " Hz";
     else if (id == "amp_attack" || id == "amp_decay" || id == "amp_release"
-             || id == "filter_attack" || id == "filter_decay" || id == "filter_release"
-             || id == "lfo1_delay" || id == "lfo2_delay")
+             || id == "filter_attack" || id == "filter_decay" || id == "filter_release")
+    {
+        suffix = " s";
+        decimals = 3;
+    }
+    else if (id == "lfo1_delay" || id == "lfo2_delay")
         suffix = " s";
     else if (id == "reverb_predelay" || id == "delay_time"
              || id == "compressor_attack" || id == "compressor_release")
