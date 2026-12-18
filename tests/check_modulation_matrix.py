@@ -137,6 +137,40 @@ if "distortionTypeParam->load(std::memory_order_relaxed)" not in PROCESSOR:
 if PROCESSOR.count("distortionTypeParam->load(std::memory_order_relaxed)") != 1:
     fail("Distortion mode must be read exactly once per audio block")
 
+# Verify the eight APVTS routes have stable, complete parameter definitions.
+parameter_block = re.search(
+    r'for \(int slot = 1; slot <= 8; \+\+slot\)(.*?)return \{ p\.begin\(\), p\.end\(\) \};',
+    PROCESSOR, re.S
+)
+if not parameter_block:
+    fail("Could not locate the eight-slot APVTS parameter definitions")
+parameter_body = parameter_block.group(1)
+for required in (
+    '"matrix" + suffix + "_source"',
+    '"matrix" + suffix + "_destination"',
+    '"matrix" + suffix + "_depth"',
+    '{ -1.0f, 1.0f }',
+    'slot == 1 ? 1 : (slot == 2 ? 2 : 0)',
+):
+    if required not in parameter_body:
+        fail(f"Missing MATRIX parameter definition/default: {required}")
+
+# Every route must expose exactly one source, target, and depth control in the UI.
+editor_block = re.search(
+    r'for \(int slot = 1; slot <= 8; \+\+slot\)(.*?)addSlider\("AFTERMATH"',
+    EDITOR, re.S
+)
+if not editor_block:
+    fail("Could not locate the MATRIX editor controls")
+editor_body = editor_block.group(1)
+for required in (
+    'addChoice("MATRIX", "matrix" + suffix + "_source"',
+    'addChoice("MATRIX", "matrix" + suffix + "_destination"',
+    'addSlider("MATRIX", "matrix" + suffix + "_depth"',
+):
+    if editor_body.count(required) != 1:
+        fail(f"MATRIX editor must define each route control once: {required}")
+
 print(
     "PASS: MATRIX regression audit — "
     f"{len(processor_sources)-1} sources, "
