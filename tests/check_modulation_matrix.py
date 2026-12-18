@@ -40,6 +40,24 @@ if len(processor_sources) != 7:
 if len(processor_destinations) != 16:
     fail(f"Expected Off + 15 destinations, found {len(processor_destinations)}")
 
+# Choice indices are serialized in DAW projects. Matching UI and DSP lists is
+# not enough: reordering both lists would silently redirect old saved routes.
+expected_sources = [
+    "Off", "LFO 1", "LFO 2", "AMP ENV", "FILTER ENV", "PARANOIA", "INSTABILITY"
+]
+expected_destinations = [
+    "Off", "GAS / Cutoff", "HALLUCINATION / Resonance", "SUFFOCATION / Filter Drive",
+    "CHOKING / Filter Env", "PRESSURE / Filter FM", "OBSTRUCTION / Mode Blend",
+    "AGGRESSION / Self Osc", "REPETITION / Delay Feedback", "HAUNTED / Delay Wet",
+    "BRUTALITY / Distortion Drive", "CONTAMINATION / Distortion Wet",
+    "FLESH / Pitch", "POSSESSION / Osc Balance", "MALFORMATION / Wave Shape",
+    "MUTILATION / Oscillator FM",
+]
+if processor_sources != expected_sources:
+    fail("MATRIX source choice indices changed; preserve saved project compatibility")
+if processor_destinations != expected_destinations:
+    fail("MATRIX destination choice indices changed; append new choices without reordering")
+
 # Both processor and editor construct all eight parameter IDs from the
 # slot number; verify the shared construction pattern and the complete 1..8 loop.
 for source in (PROCESSOR, EDITOR):
