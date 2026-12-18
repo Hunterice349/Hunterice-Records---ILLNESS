@@ -188,13 +188,11 @@ if not (0 <= midi_loop.find("++midiIterator;") < midi_loop.find("nextMidiSample 
 
 # RELAPSE must restart its delay when a fresh MIDI phrase begins, while
 # additional notes in a held chord must not repeatedly restart the fade-in.
-note_on_block = re.search(
-    r'if \(nextMidiMessage\.isNoteOn\(\)\)(.*?)else if \(nextMidiMessage\.isNoteOff',
-    PROCESSOR, re.S
-)
-if not note_on_block:
+note_on_start = PROCESSOR.find("if (nextMidiMessage.isNoteOn())")
+note_off_start = PROCESSOR.find("else if (nextMidiMessage.isNoteOff())", note_on_start)
+if note_on_start < 0 or note_off_start < 0:
     fail("Could not locate sample-accurate MIDI note-on handling")
-note_on_body = note_on_block.group(1)
+note_on_body = PROCESSOR[note_on_start:note_off_start]
 if "if (++activeMidiNoteCount == 1)" not in note_on_body:
     fail("LFO delay retrigger must be tied to the first note of a phrase")
 if "lfoDelayElapsed = {};" not in note_on_body:
