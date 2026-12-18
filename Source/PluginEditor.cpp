@@ -199,7 +199,8 @@ IllnessAudioProcessorEditor::IllnessAudioProcessorEditor(IllnessAudioProcessor& 
     const juce::StringArray matrixSources { "Off", "LFO 1", "LFO 2", "AMP ENV", "FILTER ENV", "PARANOIA", "INSTABILITY" };
     const juce::StringArray matrixDestinations { "Off", "GAS / Cutoff", "HALLUCINATION / Resonance",
         "SUFFOCATION / Filter Drive", "CHOKING / Filter Env", "PRESSURE / Filter FM",
-        "OBSTRUCTION / Mode Blend", "AGGRESSION / Self Osc" };
+        "OBSTRUCTION / Mode Blend", "AGGRESSION / Self Osc", "REPETITION / Delay Feedback",
+        "HAUNTED / Delay Wet", "BRUTALITY / Distortion Drive", "CONTAMINATION / Distortion Wet" };
     for (int slot = 1; slot <= 8; ++slot)
     {
         const auto suffix = juce::String(slot);
