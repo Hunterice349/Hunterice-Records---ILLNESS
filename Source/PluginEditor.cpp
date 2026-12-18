@@ -162,6 +162,7 @@ IllnessAudioProcessorEditor::IllnessAudioProcessorEditor(IllnessAudioProcessor& 
     addSlider("ENV", "filter_decay", "FILTER DECAY");
     addSlider("ENV", "filter_sustain", "FILTER SUSTAIN");
     addSlider("ENV", "filter_release", "FILTER RELEASE");
+    addSlider("ENV", "filter_env_depth", "SUFFERING");
 
     addSlider("AFTERMATH", "reverb_room_size", "HAUNTING");
     addSlider("AFTERMATH", "reverb_decay", "ETERNITY");
