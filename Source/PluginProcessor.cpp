@@ -84,8 +84,8 @@ public:
 class FleshVoice final : public juce::SynthesiserVoice
 {
 public:
-    explicit FleshVoice(juce::AudioProcessorValueTreeState& state, std::atomic<float>& sharedPitchBend)
-        : currentPitchBend(sharedPitchBend),
+    explicit FleshVoice(juce::AudioProcessorValueTreeState& state, std::array<std::atomic<float>, 16>& channelPitchBends)
+        : channelPitchBendValues(channelPitchBends),
           level(state, "illness_level"),
           voices(state, "unison_voices"),
           detune(state, "unison_detune"),
@@ -111,11 +111,12 @@ public:
         return dynamic_cast<IllnessSound*>(sound) != nullptr;
     }
 
-    void startNote(int midiNote, float velocity, juce::SynthesiserSound*, int) override
+    void startNote(int midiNote, float velocity, juce::SynthesiserSound*, int midiChannel) override
     {
         noteFrequency = (float) juce::MidiMessage::getMidiNoteInHertz(midiNote);
+        currentMidiChannel = juce::jlimit(1, 16, midiChannel);
         pitchBendSmoother.reset(getSampleRate(), 0.01);
-        pitchBendSemitones = currentPitchBend.load(std::memory_order_relaxed);
+        pitchBendSemitones = channelPitchBendValues[(size_t) (currentMidiChannel - 1)].load(std::memory_order_relaxed);
         pitchBendSmoother.setCurrentAndTargetValue(pitchBendSemitones);
         initializeSmoother(levelSmoother, level.get(), getSampleRate());
         initializeSmoother(detuneSmoother, detune.get(), getSampleRate());
@@ -157,7 +158,8 @@ public:
         // Standard two-semitone bend range; no parameter IDs or automation are changed.
         const auto normalized = ((float) newPitchWheelValue - 8192.0f) / 8192.0f;
         pitchBendSemitones = juce::jlimit(-2.0f, 2.0f, normalized * 2.0f);
-        currentPitchBend.store(pitchBendSemitones, std::memory_order_relaxed);
+        channelPitchBendValues[(size_t) (juce::jlimit(1, 16, currentMidiChannel) - 1)].store(
+            pitchBendSemitones, std::memory_order_relaxed);
         pitchBendSmoother.setTargetValue(pitchBendSemitones);
     }
 
@@ -307,7 +309,8 @@ private:
         envelope.setParameters(p);
     }
 
-    std::atomic<float>& currentPitchBend;
+    std::array<std::atomic<float>, 16>& channelPitchBendValues;
+    int currentMidiChannel = 1;
     Parameter level, voices, detune, waveform1, waveform2, osc2Level, balance;
     Parameter shaping, fm, sub, noise, drift, attack, decay, sustain, release, curve;
     juce::ADSR envelope;
@@ -335,8 +338,10 @@ IllnessAudioProcessor::IllnessAudioProcessor()
       parameters(*this, nullptr, "ILLNESS_STATE", createParameterLayout())
 {
     synthesiser.clearVoices();
+    for (auto& bend : channelPitchBendSemitones)
+        bend.store(0.0f, std::memory_order_relaxed);
     for (int i = 0; i < 16; ++i)
-        synthesiser.addVoice(new FleshVoice(parameters, currentPitchBendSemitones));
+        synthesiser.addVoice(new FleshVoice(parameters, channelPitchBendSemitones));
     synthesiser.addSound(new IllnessSound());
 }
 
