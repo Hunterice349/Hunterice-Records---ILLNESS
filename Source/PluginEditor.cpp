@@ -250,6 +250,10 @@ void IllnessAudioProcessorEditor::addSlider(const juce::String& page, const juce
     control->label.setColour(juce::Label::textColourId, textColour);
     control->label.setFont(juce::Font(juce::FontOptions(13.0f, juce::Font::bold)));
     control->slider.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
+    // A bounded 270-degree sweep: left stop is minimum, right stop is maximum.
+    // The control remains continuous; there are no detents or quantized steps.
+    control->slider.setRotaryParameters(juce::MathConstants<float>::pi * 1.25f,
+                                        juce::MathConstants<float>::pi * 2.75f, true);
     control->slider.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 82, 20);
     control->slider.setColour(juce::Slider::rotarySliderFillColourId, accentColour);
     control->slider.setColour(juce::Slider::rotarySliderOutlineColourId, juce::Colour(0xff49343b));
