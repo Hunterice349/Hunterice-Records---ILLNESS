@@ -735,7 +735,8 @@ void IllnessAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock
         lfoRateSmoothers[(size_t) lfo].reset(sampleRate, 0.02);
         lfoWaveformSmoothers[(size_t) lfo].reset(sampleRate, 0.02);
         lfoWaveformSmoothers[(size_t) lfo].setCurrentAndTargetValue(
-            parameters.getRawParameterValue("lfo" + suffix + "_waveform")->load());
+            juce::jlimit(0.0f, 4.0f,
+                parameters.getRawParameterValue("lfo" + suffix + "_waveform")->load()));
         lfoAmountSmoothers[(size_t) lfo].reset(sampleRate, 0.02);
         lfoRandomnessSmoothers[(size_t) lfo].reset(sampleRate, 0.02);
         lfoShapeSmoothers[(size_t) lfo].reset(sampleRate, 0.02);
@@ -1000,7 +1001,8 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
     for (size_t lfo = 0; lfo < 2; ++lfo)
     {
         lfoRateSmoothers[lfo].setTargetValue(lfoRateParams[lfo]->load(std::memory_order_relaxed));
-        lfoWaveformSmoothers[lfo].setTargetValue(lfoWaveformParams[lfo]->load(std::memory_order_relaxed));
+        lfoWaveformSmoothers[lfo].setTargetValue(juce::jlimit(0.0f, 4.0f,
+            lfoWaveformParams[lfo]->load(std::memory_order_relaxed)));
         lfoAmountSmoothers[lfo].setTargetValue(lfoAmountParams[lfo]->load(std::memory_order_relaxed));
         lfoRandomnessSmoothers[lfo].setTargetValue(lfoRandomnessParams[lfo]->load(std::memory_order_relaxed));
         lfoShapeSmoothers[lfo].setTargetValue(lfoShapeParams[lfo]->load(std::memory_order_relaxed));
