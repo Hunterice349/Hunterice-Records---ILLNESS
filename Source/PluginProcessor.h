@@ -18,6 +18,19 @@ public:
         juce::Synthesiser::handlePitchWheel(midiChannel, wheelValue);
     }
 
+    void handleController(int midiChannel, int controllerNumber, int controllerValue) override
+    {
+        if (controllerNumber == 121)
+        {
+            // MIDI Reset All Controllers also returns the channel pitch wheel to centre.
+            const auto channel = juce::jlimit(1, 16, midiChannel) - 1;
+            channelPitchBends[(size_t) channel].store(0.0f, std::memory_order_relaxed);
+            juce::Synthesiser::handlePitchWheel(midiChannel, 8192);
+        }
+
+        juce::Synthesiser::handleController(midiChannel, controllerNumber, controllerValue);
+    }
+
 private:
     std::array<std::atomic<float>, 16>& channelPitchBends;
 };
