@@ -1,0 +1,12 @@
+build/
+cmake-build-*/
+.cache/
+.vscode/
+.idea/
+*.user
+*.suo
+*.sdf
+*.opensdf
+*.VC.db
+*.VC.VC.opendb
+.DS_Store
