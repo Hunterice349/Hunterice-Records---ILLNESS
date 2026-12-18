@@ -650,6 +650,10 @@ void IllnessAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock
     resetFxSmoother(compressorAttackSmoother, parameters.getRawParameterValue("compressor_attack")->load());
     resetFxSmoother(compressorReleaseSmoother, parameters.getRawParameterValue("compressor_release")->load());
     resetFxSmoother(compressorMakeupSmoother, parameters.getRawParameterValue("compressor_makeup")->load());
+    resetFxSmoother(finalFxWetDrySmoother, parameters.getRawParameterValue("final_fx_wet")->load());
+    resetFxSmoother(finalSaturationSmoother, parameters.getRawParameterValue("final_saturation")->load());
+    resetFxSmoother(finalSoftClipSmoother, parameters.getRawParameterValue("final_soft_clip")->load());
+    masterLimiterGain = 1.0f;
 
     juce::dsp::ProcessSpec spec { sampleRate, 512, (juce::uint32) getTotalNumOutputChannels() };
     const juce::dsp::StateVariableTPTFilterType types[] = {
