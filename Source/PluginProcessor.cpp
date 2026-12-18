@@ -1401,7 +1401,10 @@ void IllnessAudioProcessor::setStateInformation(const void* data, int sizeInByte
     // Legacy states have no version property; their original parameter tree is
     // intentionally accepted without rewriting or renaming any parameter IDs.
     const auto storedVersion = (int) restoredState.getProperty("illnessStateVersion", 1);
-    if (storedVersion < 1)
+    // Reject unsupported future schemas rather than partially loading a project
+    // written by a newer ILLNESS version and silently discarding unknown state.
+    constexpr int currentStateVersion = 2;
+    if (storedVersion < 1 || storedVersion > currentStateVersion)
         return;
 
     parameters.replaceState(restoredState);
