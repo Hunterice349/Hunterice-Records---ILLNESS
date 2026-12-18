@@ -80,8 +80,9 @@ public:
 class FleshVoice final : public juce::SynthesiserVoice
 {
 public:
-    explicit FleshVoice(juce::AudioProcessorValueTreeState& state)
-        : level(state, "illness_level"),
+    explicit FleshVoice(juce::AudioProcessorValueTreeState& state, std::atomic<float>& sharedPitchBend)
+        : currentPitchBend(sharedPitchBend),
+          level(state, "illness_level"),
           voices(state, "unison_voices"),
           detune(state, "unison_detune"),
           waveform1(state, "waveform"),
@@ -109,6 +110,7 @@ public:
     {
         noteFrequency = (float) juce::MidiMessage::getMidiNoteInHertz(midiNote);
         pitchBendSmoother.reset(getSampleRate(), 0.01);
+        pitchBendSemitones = currentPitchBend.load(std::memory_order_relaxed);
         pitchBendSmoother.setCurrentAndTargetValue(pitchBendSemitones);
         initializeSmoother(levelSmoother, level.get(), getSampleRate());
         initializeSmoother(detuneSmoother, detune.get(), getSampleRate());
@@ -148,6 +150,7 @@ public:
         // Standard two-semitone bend range; no parameter IDs or automation are changed.
         const auto normalized = ((float) newPitchWheelValue - 8192.0f) / 8192.0f;
         pitchBendSemitones = juce::jlimit(-2.0f, 2.0f, normalized * 2.0f);
+        currentPitchBend.store(pitchBendSemitones, std::memory_order_relaxed);
         pitchBendSmoother.setTargetValue(pitchBendSemitones);
     }
 
@@ -273,6 +276,7 @@ private:
         envelope.setParameters(p);
     }
 
+    std::atomic<float>& currentPitchBend;
     Parameter level, voices, detune, waveform1, waveform2, osc2Level, balance;
     Parameter shaping, fm, sub, noise, drift, attack, decay, sustain, release;
     juce::ADSR envelope;
@@ -299,7 +303,7 @@ IllnessAudioProcessor::IllnessAudioProcessor()
 {
     synthesiser.clearVoices();
     for (int i = 0; i < 16; ++i)
-        synthesiser.addVoice(new FleshVoice(parameters));
+        synthesiser.addVoice(new FleshVoice(parameters, currentPitchBendSemitones));
     synthesiser.addSound(new IllnessSound());
 }
 
@@ -379,6 +383,20 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
         buffer.clear(channel, 0, buffer.getNumSamples());
 
     buffer.clear();
+
+    // Preserve the most recent pitch-wheel position for voices created later.
+    // Active voices still receive the MIDI event through Synthesiser::renderNextBlock.
+    for (const auto metadata : midi)
+    {
+        const auto message = metadata.getMessage();
+        if (message.isPitchWheel())
+        {
+            const auto normalized = ((float) message.getPitchWheelValue() - 8192.0f) / 8192.0f;
+            currentPitchBendSemitones.store(juce::jlimit(-2.0f, 2.0f, normalized * 2.0f),
+                                            std::memory_order_relaxed);
+        }
+    }
+
     synthesiser.renderNextBlock(buffer, midi, 0, buffer.getNumSamples());
 
     filterCutoffSmoother.setTargetValue(parameters.getRawParameterValue("filter_cutoff")->load());
