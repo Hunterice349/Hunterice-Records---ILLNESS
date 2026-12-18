@@ -18,6 +18,7 @@ for fragment, description in (
     ("UsePreviousAppDir=yes", "upgrade remembers the previous install location"),
     ("PrivilegesRequired=admin", "elevated installation for protected VST3 locations"),
     ("ArchitecturesInstallIn64BitMode=x64", "64-bit Windows install mode"),
+    ("ArchitecturesAllowed=x64", "reject unsupported non-x64 Windows systems"),
     ('Source: "..\\build\\ILLNESS_artefacts\\Release\\VST3\\*"', "copy source is the built VST3 bundle"),
     ('DestDir: "{app}"', "copy into selected destination"),
     ("Flags: recursesubdirs createallsubdirs ignoreversion", "copy all bundle subdirectories and resources"),
