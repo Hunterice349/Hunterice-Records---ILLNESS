@@ -258,7 +258,12 @@ public:
             auto signal = sumA * norm * (1.0f - mix) + sumB * norm * osc2Gain * mix;
             signal += subSample * subGain;
             signal += (random.nextFloat() * 2.0f - 1.0f) * noiseGain;
-            signal = std::tanh(signal * (1.0f + shape * 14.0f));
+            // MALFORMATION is neutral at zero: do not silently saturate the clean oscillator.
+            if (shape > 0.0001f)
+            {
+                const auto shapedSignal = std::tanh(signal * 15.0f) / std::tanh(15.0f);
+                signal += (shapedSignal - signal) * shape;
+            }
             const auto envelopeValue = envelope.getNextSample();
             // TRAUMA bends both the attack and release contour without changing ADSR timing.
             const auto curveValue = juce::jlimit(0.0f, 1.0f, curve.get());
@@ -657,7 +662,13 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
         for (int channel = 0; channel < buffer.getNumChannels(); ++channel)
         {
             auto value = buffer.getSample(channel, sample);
-            value = std::tanh(value * (1.0f + drive * 12.0f));
+            const auto inputValue = value;
+            // SUFFOCATION at zero must be a true bypass, not a hidden tanh stage.
+            if (drive > 0.0001f)
+            {
+                const auto driven = std::tanh(inputValue * (1.0f + drive * 12.0f));
+                value = inputValue + (driven - inputValue) * drive;
+            }
             const auto dry = value;
             const auto low = filters[0].processSample(channel, value);
             const auto high = filters[1].processSample(channel, value);
