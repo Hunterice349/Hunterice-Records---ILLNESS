@@ -76,12 +76,16 @@ private:
     juce::dsp::Chorus<float> aftermathChorus;
     juce::dsp::Compressor<float> aftermathCompressor;
     std::array<std::vector<float>, 2> aftermathDelayBuffer;
+    std::array<std::vector<float>, 2> aftermathReverbPreDelayBuffer;
+    juce::AudioBuffer<float> aftermathReverbScratch;
+    size_t aftermathReverbPreDelayWritePosition = 0;
     std::array<float, 2> aftermathDelayToneState { 0.0f, 0.0f };
     std::array<float, 2> aftermathDistortionToneState { 0.0f, 0.0f };
     size_t aftermathDelayWritePosition = 0;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> reverbRoomSmoother;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> reverbDecaySmoother;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> reverbDampingSmoother;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> reverbPreDelaySmoother;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> reverbWetSmoother;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> delayFeedbackSmoother;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> delayTimeSmoother;
