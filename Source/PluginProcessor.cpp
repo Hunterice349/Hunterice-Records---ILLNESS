@@ -465,6 +465,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout IllnessAudioProcessor::creat
             unit = "deg";
         else if (id == "compressor_threshold" || id == "compressor_makeup")
             unit = "dB";
+        else if (id == "master_limiter")
+            unit = "On/Off";
         else if (id == "illness_level" || id == "osc2_level" || id == "osc_balance"
                  || id == "wave_shaping" || id == "fm_amount" || id == "sub_level"
                  || id == "noise_level" || id == "analog_drift" || id == "filter_resonance"
@@ -478,13 +480,26 @@ juce::AudioProcessorValueTreeState::ParameterLayout IllnessAudioProcessor::creat
                  || id == "distortion_tone" || id == "distortion_compression" || id == "distortion_wet"
                  || id == "chorus_depth" || id == "chorus_width" || id == "chorus_wet"
                  || id == "filter_sustain" || id == "final_fx_wet" || id == "final_saturation"
-                 || id == "final_soft_clip" || id == "master_output" || id == "master_limiter"
+                 || id == "final_soft_clip" || id == "master_output"
                  || id == "lfo1_amount" || id == "lfo1_randomness" || id == "lfo1_shape"
                  || id == "lfo2_amount" || id == "lfo2_randomness" || id == "lfo2_shape")
             unit = "%";
 
         auto attributes = AudioParameterFloatAttributes().withLabel(unit);
-        if (unit == "%")
+        if (unit == "On/Off")
+        {
+            attributes = attributes
+                .withStringFromValueFunction([](float parameterValue, int)
+                {
+                    return parameterValue >= 0.5f ? String("ON") : String("OFF");
+                })
+                .withValueFromStringFunction([](const String& text)
+                {
+                    const auto value = text.trim().toUpperCase();
+                    return value == "ON" ? 1.0f : (value == "OFF" ? 0.0f : text.getFloatValue());
+                });
+        }
+        else if (unit == "%")
         {
             attributes = attributes
                 .withStringFromValueFunction([](float parameterValue, int)
