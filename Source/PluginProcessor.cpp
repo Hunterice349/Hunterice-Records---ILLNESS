@@ -7,6 +7,10 @@ namespace
 {
 constexpr int maxUnisonVoices = 8;
 constexpr float twoPi = juce::MathConstants<float>::twoPi;
+// Fixed positions keep existing unison layers from changing pitch when voice count moves.
+constexpr std::array<float, maxUnisonVoices> unisonPositions {
+    0.0f, -1.0f, 1.0f, -0.5f, 0.5f, -0.75f, 0.75f, -0.25f
+};
 
 float polyBlep(float phase, float increment) noexcept
 {
@@ -206,11 +210,8 @@ public:
             {
                 // Fractional voice weights fade each unison layer smoothly in/out.
                 const auto voiceWeight = juce::jlimit(0.0f, 1.0f, count - (float) u);
-                if (voiceWeight <= 0.0f)
-                    continue;
-
-                const auto position = count <= 1.0f ? 0.0f
-                    : (2.0f * (float) u / (count - 1.0f) - 1.0f);
+                // Layer positions are fixed; changing MOANS only fades layers, not their tuning.
+                const auto position = unisonPositions[(size_t) u];
                 const auto spread = std::pow(2.0f, (position * cents * 0.01f) / 12.0f);
                 const auto baseFrequency = juce::jlimit(5.0f, (float) getSampleRate() * 0.44f,
                                                          bentNoteFrequency * pitchDrift * spread);
@@ -228,15 +229,19 @@ public:
                 const auto waveAMix = juce::jlimit(0.0f, 1.0f, waveA - (float) waveALower);
                 const auto oscALower = renderWave(waveALower, modulatedPhase, incA);
                 const auto oscAUpper = renderWave(waveAUpper, modulatedPhase, incA);
-                sumA += (oscALower + (oscAUpper - oscALower) * waveAMix) * voiceWeight;
-                sumB += modulator * voiceWeight;
-                unisonWeightPower += voiceWeight * voiceWeight;
+                if (voiceWeight > 0.0f)
+                {
+                    sumA += (oscALower + (oscAUpper - oscALower) * waveAMix) * voiceWeight;
+                    sumB += modulator * voiceWeight;
+                    unisonWeightPower += voiceWeight * voiceWeight;
+                    if (u == 0)
+                        subSample = std::sin(twoPi * subPhase);
+                }
+                // Advance every layer, including faded-out ones, to avoid stale phase on re-entry.
                 phase1[(size_t) u] += incA;
                 phase2[(size_t) u] += incB;
                 if (phase1[(size_t) u] >= 1.0f) phase1[(size_t) u] -= 1.0f;
                 if (phase2[(size_t) u] >= 1.0f) phase2[(size_t) u] -= 1.0f;
-                if (u == 0)
-                    subSample = std::sin(twoPi * subPhase);
             }
 
             // Equal-power normalization prevents level jumps while layers fade.
@@ -470,6 +475,7 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
     int nextMidiSample = 0;
     bool hasNextMidiEvent = midiIterator.getNextEvent(nextMidiMessage, nextMidiSample);
 
+    float lastAppliedResonance = -1.0f;
     for (int sample = 0; sample < buffer.getNumSamples(); ++sample)
     {
         // Apply every MIDI note transition at its exact sample offset.
@@ -525,9 +531,15 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
         const auto drivenResonance = juce::jlimit(0.1f, 0.999f,
             resonance + aggression * (1.0f - resonance) * 0.98f);
         for (auto& activeFilter : filters)
-        {
             activeFilter.setCutoffFrequency(modulatedCutoff);
-            activeFilter.setResonance(drivenResonance);
+
+        // Resonance has no audio-rate modulation here; avoid recalculating its coefficients
+        // on every sample while retaining the existing smoothed parameter ramp.
+        if (lastAppliedResonance < 0.0f || std::abs(drivenResonance - lastAppliedResonance) >= 0.0001f)
+        {
+            for (auto& activeFilter : filters)
+                activeFilter.setResonance(drivenResonance);
+            lastAppliedResonance = drivenResonance;
         }
 
         for (int channel = 0; channel < buffer.getNumChannels(); ++channel)
