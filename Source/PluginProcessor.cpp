@@ -612,7 +612,9 @@ void IllnessAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock
     filterAggressionSmoother.setCurrentAndTargetValue(parameters.getRawParameterValue("filter_self_osc")->load());
     envelopeCurveSmoother.setCurrentAndTargetValue(parameters.getRawParameterValue("trauma_curve")->load());
     // Prepare AFTERMATH processors off the audio thread; delay memory is preallocated.
-    const auto fxBufferSize = juce::jmax(8192, samplesPerBlock);
+    // Preallocate generously for hosts that deliver variable or unusually large blocks.
+    // The audio callback must never resize scratch buffers or allocate memory.
+    const auto fxBufferSize = juce::jmax(65536, samplesPerBlock);
     const juce::dsp::ProcessSpec fxSpec { sampleRate, (juce::uint32) fxBufferSize,
         (juce::uint32) getTotalNumOutputChannels() };
     aftermathReverb.setSampleRate(sampleRate);
@@ -670,7 +672,8 @@ void IllnessAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock
     resetFxSmoother(finalSoftClipSmoother, parameters.getRawParameterValue("final_soft_clip")->load());
     masterLimiterGain = 1.0f;
 
-    juce::dsp::ProcessSpec spec { sampleRate, 512, (juce::uint32) getTotalNumOutputChannels() };
+    juce::dsp::ProcessSpec spec { sampleRate, (juce::uint32) fxBufferSize,
+        (juce::uint32) getTotalNumOutputChannels() };
     const juce::dsp::StateVariableTPTFilterType types[] = {
         juce::dsp::StateVariableTPTFilterType::lowpass,
         juce::dsp::StateVariableTPTFilterType::highpass,
@@ -711,6 +714,27 @@ void IllnessAudioProcessor::releaseResources()
 void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
 {
     juce::ScopedNoDenormals noDenormals;
+
+    // Protect the audio thread if a host unexpectedly exceeds the prepared block size.
+    // Never access a scratch buffer out of bounds or resize it (which could allocate here).
+    const auto preparedSamples = juce::jmin(finalDryBuffer.getNumSamples(),
+        juce::jmin(aftermathReverbScratch.getNumSamples(),
+                   juce::jmin(aftermathChorusScratch.getNumSamples(), aftermathChorusDry.getNumSamples())));
+    const auto preparedChannels = juce::jmin(finalDryBuffer.getNumChannels(),
+        juce::jmin(aftermathReverbScratch.getNumChannels(),
+                   juce::jmin(aftermathChorusScratch.getNumChannels(), aftermathChorusDry.getNumChannels())));
+    if (buffer.getNumSamples() > preparedSamples || buffer.getNumChannels() > preparedChannels)
+    {
+        buffer.clear();
+        synthesiser.allNotesOff(0, false);
+        filterEnvelope.reset();
+        heldMidiNotes = {};
+        sustainedMidiNotes = {};
+        sustainPedalDown = {};
+        activeMidiNoteCount = 0;
+        return;
+    }
+
     for (int channel = getTotalNumInputChannels(); channel < getTotalNumOutputChannels(); ++channel)
         buffer.clear(channel, 0, buffer.getNumSamples());
 
