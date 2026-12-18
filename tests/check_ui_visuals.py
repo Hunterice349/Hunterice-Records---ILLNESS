@@ -50,6 +50,9 @@ if "filter_env_depth" not in EDITOR or "safeDepth" not in EDITOR:
 if "DEPTH " not in EDITOR or "RANDOM " not in EDITOR or "MODEL PREVIEW" not in EDITOR:
     fail("LFO dashboard must disclose depth, randomness and preview-only status")
 
+if "depthLabel" not in EDITOR or "depth * 100.0f" not in EDITOR:
+    fail("MATRIX overview must display each route's signed modulation depth")
+
 if "SRC " in EDITOR or "DST " in EDITOR:
     fail("MATRIX overview should show readable source and destination names, not numeric indices")
 
