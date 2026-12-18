@@ -1480,11 +1480,23 @@ double IllnessAudioProcessor::getTailLengthSeconds() const
     if (parameters.getRawParameterValue("reverb_wet")->load(std::memory_order_relaxed) > 0.0001f)
         tailSeconds = juce::jmax(tailSeconds, 8.0);
 
-    if (parameters.getRawParameterValue("delay_wet")->load(std::memory_order_relaxed) > 0.0001f)
+    auto effectiveDelayWet = (double) parameters.getRawParameterValue("delay_wet")->load(std::memory_order_relaxed);
+    auto effectiveDelayFeedback = (double) parameters.getRawParameterValue("delay_feedback")->load(std::memory_order_relaxed);
+    for (int slot = 1; slot <= 8; ++slot)
+    {
+        const auto suffix = juce::String(slot);
+        const auto source = parameters.getRawParameterValue("matrix" + suffix + "_source")->load(std::memory_order_relaxed);
+        const auto destination = parameters.getRawParameterValue("matrix" + suffix + "_destination")->load(std::memory_order_relaxed);
+        const auto depth = std::abs((double) parameters.getRawParameterValue("matrix" + suffix + "_depth")->load(std::memory_order_relaxed));
+        if (source > 0.5f && destination == 9.0f)
+            effectiveDelayWet = juce::jmax(effectiveDelayWet, depth);
+        else if (source > 0.5f && destination == 8.0f)
+            effectiveDelayFeedback += depth * 0.95;
+    }
+    if (effectiveDelayWet > 0.0001)
     {
         const auto delaySeconds = parameters.getRawParameterValue("delay_time")->load(std::memory_order_relaxed) * 0.001;
-        const auto feedback = juce::jlimit(0.0, 0.95,
-            (double) parameters.getRawParameterValue("delay_feedback")->load(std::memory_order_relaxed));
+        const auto feedback = juce::jlimit(0.0, 0.95, effectiveDelayFeedback);
         const auto repeatsToMinus60dB = feedback > 0.001
             ? std::log(0.001) / std::log(feedback) : 1.0;
         tailSeconds = juce::jmax(tailSeconds, delaySeconds * juce::jmax(1.0, repeatsToMinus60dB));
