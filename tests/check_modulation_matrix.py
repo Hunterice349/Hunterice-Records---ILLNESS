@@ -162,6 +162,20 @@ if "heldMidiNotes[channel]" in cc121_block.group(1):
 if "sustainedMidiNotes[channel]" not in cc121_block.group(1):
     fail("MIDI CC121 must clear sustain-held notes on the affected channel")
 
+# Reset All Controllers must also centre the channel pitch wheel, including
+# when no voice is active to receive the controller event.
+if "void handleController(int midiChannel, int controllerNumber, int controllerValue) override" not in HEADER:
+    fail("MIDI CC121 does not reset channel pitch-bend state")
+cc121_handler = HEADER[HEADER.index("void handleController"):HEADER.index("private:", HEADER.index("void handleController"))]
+for required in (
+    "if (controllerNumber == 121)",
+    "channelPitchBends[(size_t) channel].store(0.0f, std::memory_order_relaxed)",
+    "juce::Synthesiser::handlePitchWheel(midiChannel, 8192)",
+    "juce::Synthesiser::handleController(midiChannel, controllerNumber, controllerValue)",
+):
+    if required not in cc121_handler:
+        fail(f"MIDI CC121 pitch-bend reset is incomplete: {required}")
+
 # The processor-side envelope and modulation sources must follow MIDI events
 # at sample precision. A while-loop is required so multiple events sharing the
 # same sample offset (e.g. chord note-ons) are all consumed before that sample.
