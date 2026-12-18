@@ -1,0 +1,49 @@
+#!/usr/bin/env python3
+"""Static regression checks for ILLNESS visual editor dashboards."""
+from pathlib import Path
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+EDITOR = (ROOT / "Source/PluginEditor.cpp").read_text(encoding="utf-8")
+HEADER = (ROOT / "Source/PluginEditor.h").read_text(encoding="utf-8")
+PROCESSOR = (ROOT / "Source/PluginProcessor.cpp").read_text(encoding="utf-8")
+
+def fail(message: str) -> None:
+    print(f"FAIL: {message}")
+    sys.exit(1)
+
+required_pages = ["FLESH", "FILTER", "MOD", "LFO", "ENV", "AFTERMATH", "FINAL DECAY", "MATRIX"]
+for page in required_pages:
+    if f'"{page}"' not in HEADER:
+        fail(f"Missing editor navigation page: {page}")
+
+required_visuals = [
+    "drawOscillatorPreview", "drawFilterResponsePreview", "drawPsychoOverview",
+    "drawLfoPreview", "drawEnvelopePreview", "drawFxOverview",
+    "drawFinalDecayOverview", "drawMatrixOverview"
+]
+for visual in required_visuals:
+    if visual not in EDITOR:
+        fail(f"Missing visual component: {visual}")
+
+required_parameters = [
+    "waveform", "waveform2", "osc2_level", "osc_balance", "wave_shaping",
+    "filter_type", "filter_cutoff", "filter_resonance",
+    "ring_mod_amount", "wavefold_amount", "dissociation_fm",
+    "random_pitch_amount", "nonlinear_drive",
+    "reverb_wet", "delay_wet", "distortion_wet", "chorus_wet",
+    "compressor_threshold", "final_fx_wet", "final_saturation",
+    "final_soft_clip", "master_output", "master_limiter"
+]
+for parameter in required_parameters:
+    if f'"{parameter}"' not in EDITOR or f'"{parameter}"' not in PROCESSOR:
+        fail(f"Visual parameter is not backed by a processor parameter: {parameter}")
+
+if "MODEL PREVIEW, NOT AN AUDIO METER" not in EDITOR and "MODEL PREVIEW" not in EDITOR:
+    fail("Oscillator preview must clearly identify itself as a model preview")
+if "SRC " in EDITOR or "DST " in EDITOR:
+    fail("MATRIX overview should show readable source and destination names, not numeric indices")
+
+print("PASS: all editor pages and visual dashboards are present")
+print("PASS: displayed synthesis, filter, modulation, FX and master controls map to processor parameters")
+print("PASS: MATRIX routes use readable names and preview labels avoid claiming audio metering")
