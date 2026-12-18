@@ -733,6 +733,9 @@ void IllnessAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock
         lfoDelayElapsed[(size_t) lfo] = 0.0f;
         lfoRandomValue[(size_t) lfo] = lfoRandom.nextFloat() * 2.0f - 1.0f;
         lfoRateSmoothers[(size_t) lfo].reset(sampleRate, 0.02);
+        lfoSyncSmoothers[(size_t) lfo].reset(sampleRate, 0.02);
+        lfoSyncSmoothers[(size_t) lfo].setCurrentAndTargetValue(juce::jlimit(0.0f, 5.0f,
+            parameters.getRawParameterValue("lfo" + suffix + "_sync")->load()));
         lfoWaveformSmoothers[(size_t) lfo].reset(sampleRate, 0.02);
         lfoWaveformSmoothers[(size_t) lfo].setCurrentAndTargetValue(
             juce::jlimit(0.0f, 4.0f,
@@ -1001,6 +1004,8 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
     for (size_t lfo = 0; lfo < 2; ++lfo)
     {
         lfoRateSmoothers[lfo].setTargetValue(lfoRateParams[lfo]->load(std::memory_order_relaxed));
+        lfoSyncSmoothers[lfo].setTargetValue(juce::jlimit(0.0f, 5.0f,
+            lfoSyncParams[lfo]->load(std::memory_order_relaxed)));
         lfoWaveformSmoothers[lfo].setTargetValue(juce::jlimit(0.0f, 4.0f,
             lfoWaveformParams[lfo]->load(std::memory_order_relaxed)));
         lfoAmountSmoothers[lfo].setTargetValue(lfoAmountParams[lfo]->load(std::memory_order_relaxed));
@@ -1183,12 +1188,28 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
             const auto shape = lfoShapeSmoothers[(size_t) lfo].getNextValue();
             const auto delay = lfoDelaySmoothers[(size_t) lfo].getNextValue();
             const auto phaseOffset = lfoPhaseSmoothers[(size_t) lfo].getNextValue() / 360.0f;
-            const auto sync = (int) lfoSyncParams[(size_t) lfo]->load(std::memory_order_relaxed);
+            const auto syncPosition = juce::jlimit(0.0f, 5.0f,
+                lfoSyncSmoothers[(size_t) lfo].getNextValue());
 
-            // Sync divisions use the host tempo; free mode uses the independent Hz control.
+            // Smooth transitions between Free and tempo divisions, and between
+            // adjacent divisions, without resetting the running LFO phase.
             constexpr float syncMultipliers[] { 0.0f, 0.25f, 0.5f, 1.0f, 2.0f, 4.0f };
-            const auto cyclesPerSecond = sync == 0 ? rate
-                : (hostBpm / 60.0f) * syncMultipliers[juce::jlimit(0, 5, sync)];
+            float cyclesPerSecond = rate;
+            const auto syncLower = (int) std::floor(syncPosition);
+            if (syncLower == 0)
+            {
+                const auto firstSyncedRate = (hostBpm / 60.0f) * syncMultipliers[1];
+                cyclesPerSecond += (firstSyncedRate - rate) * syncPosition;
+            }
+            else
+            {
+                const auto lowerIndex = juce::jlimit(1, 5, syncLower);
+                const auto upperIndex = juce::jmin(5, lowerIndex + 1);
+                const auto divisionBlend = syncPosition - (float) lowerIndex;
+                const auto multiplier = syncMultipliers[lowerIndex]
+                    + (syncMultipliers[upperIndex] - syncMultipliers[lowerIndex]) * divisionBlend;
+                cyclesPerSecond = (hostBpm / 60.0f) * multiplier;
+            }
             auto phase = lfoPhase[(size_t) lfo] + phaseOffset;
             phase -= std::floor(phase);
             const auto evaluateWaveform = [&](int waveformIndex)
