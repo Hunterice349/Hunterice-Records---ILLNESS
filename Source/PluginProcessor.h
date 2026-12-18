@@ -68,6 +68,8 @@ private:
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> envelopeCurveSmoother;
     juce::ADSR filterEnvelope;
     std::array<std::array<uint8_t, 128>, 16> heldMidiNotes {};
+    std::array<std::array<uint8_t, 128>, 16> sustainedMidiNotes {};
+    std::array<bool, 16> sustainPedalDown {};
     int activeMidiNoteCount = 0;
     float filterFmPhase = 0.0f;
 
