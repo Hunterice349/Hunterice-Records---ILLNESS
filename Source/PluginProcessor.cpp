@@ -1212,22 +1212,19 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
             auto& previousDestination = matrixPreviousDestinations[(size_t) slot];
             auto& queuedDestination = matrixQueuedDestinations[(size_t) slot];
             auto& destinationFade = matrixDestinationFades[(size_t) slot];
-            if (requestedDestination != activeDestination)
+            if (destinationFade.isSmoothing())
             {
-                if (destinationFade.isSmoothing())
-                {
-                    // Do not interrupt an in-flight crossfade: remember the latest
-                    // automation value and transition to it after this fade completes.
-                    queuedDestination = requestedDestination;
-                }
-                else
-                {
-                    previousDestination = activeDestination;
-                    activeDestination = requestedDestination;
-                    queuedDestination = requestedDestination;
-                    destinationFade.setCurrentAndTargetValue(0.0f);
-                    destinationFade.setTargetValue(1.0f);
-                }
+                // Track the latest automation value even when it returns to the
+                // active destination; this cancels any now-obsolete queued target.
+                queuedDestination = requestedDestination;
+            }
+            else if (requestedDestination != activeDestination)
+            {
+                previousDestination = activeDestination;
+                activeDestination = requestedDestination;
+                queuedDestination = requestedDestination;
+                destinationFade.setCurrentAndTargetValue(0.0f);
+                destinationFade.setTargetValue(1.0f);
             }
             const auto destinationBlend = destinationFade.getNextValue();
             const auto depth = matrixDepthSmoothers[(size_t) slot].getNextValue();
