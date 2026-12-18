@@ -559,6 +559,8 @@ void IllnessAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock
     filterEnvelope.setParameters(initialFilterEnvelope);
     filterEnvelope.reset();
     heldMidiNotes = {};
+    sustainedMidiNotes = {};
+    sustainPedalDown = {};
     activeMidiNoteCount = 0;
     filterFmPhase = 0.0f;
     for (int lfo = 0; lfo < 2; ++lfo)
@@ -832,8 +834,57 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
                 if (heldCount > 0)
                 {
                     --heldCount;
-                    activeMidiNoteCount = juce::jmax(0, activeMidiNoteCount - 1);
-                    if (activeMidiNoteCount == 0)
+                    if (sustainPedalDown[(size_t) channel])
+                    {
+                        auto& sustainedCount = sustainedMidiNotes[(size_t) channel][(size_t) note];
+                        if (sustainedCount < 255)
+                            ++sustainedCount;
+                        else
+                            activeMidiNoteCount = juce::jmax(0, activeMidiNoteCount - 1);
+                    }
+                    else
+                    {
+                        activeMidiNoteCount = juce::jmax(0, activeMidiNoteCount - 1);
+                        if (activeMidiNoteCount == 0)
+                            filterEnvelope.noteOff();
+                    }
+                }
+            }
+            else if (nextMidiMessage.isController())
+            {
+                const auto channel = (size_t) (juce::jlimit(1, 16, nextMidiMessage.getChannel()) - 1);
+                const auto controller = nextMidiMessage.getControllerNumber();
+                const auto value = nextMidiMessage.getControllerValue();
+                if (controller == juce::MidiMessage::controllerSustain)
+                {
+                    const auto pedalDown = value >= 64;
+                    if (sustainPedalDown[channel] && !pedalDown)
+                    {
+                        int released = 0;
+                        for (auto& count : sustainedMidiNotes[channel])
+                        {
+                            released += count;
+                            count = 0;
+                        }
+                        activeMidiNoteCount = juce::jmax(0, activeMidiNoteCount - released);
+                        if (activeMidiNoteCount == 0)
+                            filterEnvelope.noteOff();
+                    }
+                    sustainPedalDown[channel] = pedalDown;
+                }
+                else if (controller == 120 || controller == 123)
+                {
+                    int released = 0;
+                    for (size_t note = 0; note < 128; ++note)
+                    {
+                        released += heldMidiNotes[channel][note] + sustainedMidiNotes[channel][note];
+                        heldMidiNotes[channel][note] = 0;
+                        sustainedMidiNotes[channel][note] = 0;
+                    }
+                    activeMidiNoteCount = juce::jmax(0, activeMidiNoteCount - released);
+                    if (controller == 120)
+                        filterEnvelope.reset();
+                    else if (activeMidiNoteCount == 0)
                         filterEnvelope.noteOff();
                 }
             }
