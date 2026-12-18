@@ -1158,10 +1158,11 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
 
 double IllnessAudioProcessor::getTailLengthSeconds() const
 {
+    // The instrument's own release remains audible even when global FX are bypassed.
+    double tailSeconds = juce::jmax(0.0,
+        (double) parameters.getRawParameterValue("amp_release")->load(std::memory_order_relaxed));
     if (parameters.getRawParameterValue("final_fx_wet")->load(std::memory_order_relaxed) <= 0.0001f)
-        return 0.0;
-
-    double tailSeconds = 0.0;
+        return tailSeconds;
     if (parameters.getRawParameterValue("reverb_wet")->load(std::memory_order_relaxed) > 0.0001f)
         tailSeconds = 8.0;
 
