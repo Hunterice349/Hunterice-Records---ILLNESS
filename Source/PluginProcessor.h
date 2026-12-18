@@ -45,6 +45,7 @@ private:
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> filterFmRateSmoother;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> filterModeBlendSmoother;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> filterAggressionSmoother;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> envelopeCurveSmoother;
     juce::ADSR filterEnvelope;
     std::array<std::array<uint8_t, 128>, 16> heldMidiNotes {};
     int activeMidiNoteCount = 0;
