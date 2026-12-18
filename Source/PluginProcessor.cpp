@@ -151,6 +151,11 @@ public:
         randomPitchPhase = 0.0f;
         randomPitchOffsetSmoother.reset(getSampleRate(), 0.03);
         randomPitchOffsetSmoother.setCurrentAndTargetValue(0.0f);
+        // Clear the per-voice DC blocker on every new note so old tails cannot leak
+        // into a reused voice.
+        dcBlockerInput = 0.0f;
+        dcBlockerOutput = 0.0f;
+        dcBlockerCoefficient = std::exp(-twoPi * 2.0f / (float) getSampleRate());
         ringModPhase = random.nextFloat();
         randomPitchTarget = 0.0f;
         noteVelocity = velocity;
@@ -242,7 +247,10 @@ public:
             if (randomPitchPhase >= 1.0f)
             {
                 randomPitchPhase -= 1.0f;
-                randomPitchTarget = (random.nextFloat() * 2.0f - 1.0f) * randomPitchDepth;
+                // PARANOIA spans a full octave in either direction at maximum depth.
+                // Keep the random target bounded and glide between steps to avoid zipper noise.
+                randomPitchTarget = (random.nextFloat() * 2.0f - 1.0f)
+                                  * randomPitchDepth * 12.0f;
                 randomPitchOffsetSmoother.setTargetValue(randomPitchTarget);
             }
             const auto randomPitch = randomPitchOffsetSmoother.getNextValue();
@@ -344,6 +352,13 @@ public:
                 const auto shapedSignal = std::tanh(signal * 15.0f) / std::tanh(15.0f);
                 signal += (shapedSignal - signal) * shape;
             }
+            // A gentle per-voice DC blocker removes offset introduced by asymmetric
+            // wavefolding and saturation without materially thinning sub-bass content.
+            const auto dcBlocked = signal - dcBlockerInput + dcBlockerCoefficient * dcBlockerOutput;
+            dcBlockerInput = signal;
+            dcBlockerOutput = std::isfinite(dcBlocked) ? dcBlocked : 0.0f;
+            signal = dcBlockerOutput;
+
             const auto envelopeValue = envelope.getNextSample();
             // TRAUMA bends both the attack and release contour without changing ADSR timing.
             const auto curveValue = juce::jlimit(0.0f, 1.0f, curveSmoother.getNextValue());
@@ -420,6 +435,9 @@ private:
     float ringModPhase = 0.0f;
     float randomPitchPhase = 0.0f;
     float randomPitchTarget = 0.0f;
+    float dcBlockerInput = 0.0f;
+    float dcBlockerOutput = 0.0f;
+    float dcBlockerCoefficient = 0.0f;
 };
 }
 
