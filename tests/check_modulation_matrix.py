@@ -174,6 +174,27 @@ if "if (sample == buffer.getNumSamples() - 1)" not in PROCESSOR:
 if PROCESSOR.count("matrixOscillatorModulation[0].store") != 1:
     fail("Unexpected duplicate oscillator matrix publication")
 
+# All four oscillator destinations must cross the bridge into the active voice,
+# be smoothed there, and affect the intended synthesis controls. The current
+# architecture deliberately publishes the block-end value for the next block;
+# this is bounded block latency, not sample-accurate zero-latency modulation.
+voice_block = PROCESSOR[:PROCESSOR.index("class IllnessAudioProcessor")]
+for required in (
+    "matrixPitchSmoother.setTargetValue(matrixOscillatorModulation[0].load",
+    "matrixBalanceSmoother.setTargetValue(matrixOscillatorModulation[1].load",
+    "matrixShapingSmoother.setTargetValue(matrixOscillatorModulation[2].load",
+    "matrixFmSmoother.setTargetValue(matrixOscillatorModulation[3].load",
+    "matrixPitchSmoother.getNextValue()",
+    "matrixBalanceSmoother.getNextValue()",
+    "matrixShapingSmoother.getNextValue()",
+    "matrixFmSmoother.getNextValue()",
+    "(bend + randomPitch + matrixPitch) / 12.0f",
+):
+    if required not in voice_block:
+        fail(f"Oscillator MATRIX bridge is not fully consumed and smoothed: {required}")
+if "Voices have already rendered this block" not in PROCESSOR:
+    fail("Oscillator MATRIX block-latency contract is not documented at publication")
+
 # Audio-rate DSP must use a cached atomic pointer, not perform APVTS lookup per sample.
 if PROCESSOR.count('parameters.getRawParameterValue("distortion_type")') != 1:
     fail("Distortion type should be looked up once during prepareToPlay")
