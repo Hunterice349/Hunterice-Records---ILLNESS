@@ -102,7 +102,12 @@ public:
           decay(state, "amp_decay"),
           sustain(state, "amp_sustain"),
           release(state, "amp_release"),
-          curve(state, "trauma_curve")
+          curve(state, "trauma_curve"),
+          ringModAmount(state, "ring_mod_amount"),
+          ringModFrequency(state, "ring_mod_frequency"),
+          wavefoldAmount(state, "wavefold_amount"),
+          randomPitchAmount(state, "random_pitch_amount"),
+          nonlinearDrive(state, "nonlinear_drive")
     {
     }
 
@@ -131,6 +136,16 @@ public:
         initializeSmoother(waveform2Smoother, waveform2.get(), getSampleRate());
         initializeSmoother(unisonCountSmoother, voices.get(), getSampleRate());
         initializeSmoother(curveSmoother, curve.get(), getSampleRate());
+        initializeSmoother(ringModAmountSmoother, ringModAmount.get(), getSampleRate());
+        initializeSmoother(ringModFrequencySmoother, ringModFrequency.get(), getSampleRate());
+        initializeSmoother(wavefoldAmountSmoother, wavefoldAmount.get(), getSampleRate());
+        initializeSmoother(randomPitchAmountSmoother, randomPitchAmount.get(), getSampleRate());
+        initializeSmoother(nonlinearDriveSmoother, nonlinearDrive.get(), getSampleRate());
+        randomPitchPhase = 0.0f;
+        randomPitchOffsetSmoother.reset(getSampleRate(), 0.03);
+        randomPitchOffsetSmoother.setCurrentAndTargetValue(0.0f);
+        ringModPhase = random.nextFloat();
+        randomPitchTarget = 0.0f;
         noteVelocity = velocity;
         for (auto& p : phase1) p = random.nextFloat();
         for (auto& p : phase2) p = random.nextFloat();
@@ -185,6 +200,11 @@ public:
         subSmoother.setTargetValue(sub.get());
         noiseSmoother.setTargetValue(noise.get());
         driftSmoother.setTargetValue(drift.get());
+        ringModAmountSmoother.setTargetValue(ringModAmount.get());
+        ringModFrequencySmoother.setTargetValue(ringModFrequency.get());
+        wavefoldAmountSmoother.setTargetValue(wavefoldAmount.get());
+        randomPitchAmountSmoother.setTargetValue(randomPitchAmount.get());
+        nonlinearDriveSmoother.setTargetValue(nonlinearDrive.get());
 
         for (int i = 0; i < numSamples; ++i)
         {
@@ -205,7 +225,16 @@ public:
             const auto count = juce::jlimit(1.0f, (float) maxUnisonVoices, unisonCountSmoother.getNextValue());
             const auto pitchDrift = 1.0f + std::sin(driftPhase) * driftAmount * 0.0015f;
             const auto bend = pitchBendSmoother.getNextValue();
-            const auto bentNoteFrequency = noteFrequency * std::pow(2.0f, bend / 12.0f);
+            const auto randomPitchDepth = randomPitchAmountSmoother.getNextValue();
+            randomPitchPhase += 4.0f / (float) getSampleRate();
+            if (randomPitchPhase >= 1.0f)
+            {
+                randomPitchPhase -= 1.0f;
+                randomPitchTarget = (random.nextFloat() * 2.0f - 1.0f) * randomPitchDepth;
+                randomPitchOffsetSmoother.setTargetValue(randomPitchTarget);
+            }
+            const auto randomPitch = randomPitchOffsetSmoother.getNextValue();
+            const auto bentNoteFrequency = noteFrequency * std::pow(2.0f, (bend + randomPitch) / 12.0f);
             float sumA = 0.0f;
             float sumB = 0.0f;
             float subSample = 0.0f;
@@ -262,6 +291,37 @@ public:
             auto signal = sumA * norm * (1.0f - mix) + sumB * norm * osc2Gain * mix;
             signal += subSample * subGain;
             signal += (random.nextFloat() * 2.0f - 1.0f) * noiseGain;
+
+            // PSYCHOSIS ENGINE: independent ring-modulator with smoothed controls.
+            const auto ringAmount = ringModAmountSmoother.getNextValue();
+            const auto ringFrequency = ringModFrequencySmoother.getNextValue();
+            ringModPhase += ringFrequency / (float) getSampleRate();
+            if (ringModPhase >= 1.0f) ringModPhase -= std::floor(ringModPhase);
+            if (ringAmount > 0.0001f)
+            {
+                const auto ringCarrier = std::sin(twoPi * ringModPhase);
+                const auto ringSignal = signal * ringCarrier;
+                signal += (ringSignal - signal) * ringAmount;
+            }
+
+            // Wavefolding adds harmonics while remaining exactly neutral at zero.
+            const auto foldAmount = wavefoldAmountSmoother.getNextValue();
+            if (foldAmount > 0.0001f)
+            {
+                const auto folded = std::asin(std::sin(signal * (1.0f + foldAmount * 20.0f)))
+                                  * (2.0f / juce::MathConstants<float>::pi);
+                signal += (folded - signal) * foldAmount;
+            }
+
+            // DEGENERATION: normalized arctangent saturation, blended from a clean state.
+            const auto nonlinearAmount = nonlinearDriveSmoother.getNextValue();
+            if (nonlinearAmount > 0.0001f)
+            {
+                const auto drive = 1.0f + nonlinearAmount * 24.0f;
+                const auto saturated = std::atan(signal * drive) / std::atan(drive);
+                signal += (saturated - signal) * nonlinearAmount;
+            }
+
             // MALFORMATION is neutral at zero: do not silently saturate the clean oscillator.
             if (shape > 0.0001f)
             {
@@ -313,6 +373,7 @@ private:
     int currentMidiChannel = 1;
     Parameter level, voices, detune, waveform1, waveform2, osc2Level, balance;
     Parameter shaping, fm, sub, noise, drift, attack, decay, sustain, release, curve;
+    Parameter ringModAmount, ringModFrequency, wavefoldAmount, randomPitchAmount, nonlinearDrive;
     juce::ADSR envelope;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> levelSmoother, detuneSmoother;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> osc2LevelSmoother, balanceSmoother;
@@ -321,6 +382,12 @@ private:
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> waveform1Smoother, waveform2Smoother;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> unisonCountSmoother;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> curveSmoother;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> ringModAmountSmoother;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> ringModFrequencySmoother;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> wavefoldAmountSmoother;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> randomPitchAmountSmoother;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> nonlinearDriveSmoother;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> randomPitchOffsetSmoother;
     juce::Random random;
     std::array<float, maxUnisonVoices> phase1 {};
     std::array<float, maxUnisonVoices> phase2 {};
@@ -330,6 +397,9 @@ private:
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> pitchBendSmoother;
     float driftPhase = 0.0f;
     float subPhase = 0.0f;
+    float ringModPhase = 0.0f;
+    float randomPitchPhase = 0.0f;
+    float randomPitchTarget = 0.0f;
 };
 }
 
@@ -389,6 +459,14 @@ juce::AudioProcessorValueTreeState::ParameterLayout IllnessAudioProcessor::creat
     addFloat("amp_sustain", "DESPAIR", { 0.0f, 1.0f }, 0.7f);
     addFloat("amp_release", "DEATH WISH", { 0.001f, 10.0f }, 0.6f);
     addFloat("trauma_curve", "TRAUMA", { 0.0f, 1.0f }, 0.5f);
+
+    // PSYCHOSIS ENGINE — distinct from the oscillator's existing MUTILATION FM.
+    addFloat("ring_mod_amount", "MADNESS", { 0.0f, 1.0f }, 0.0f);
+    addFloat("ring_mod_frequency", "DELIRIUM", { 0.1f, 2000.0f, 0.0f, 0.35f }, 80.0f);
+    addFloat("wavefold_amount", "DISTORTED REALITY", { 0.0f, 1.0f }, 0.0f);
+    addFloat("random_pitch_amount", "PARANOIA", { 0.0f, 1.0f }, 0.0f);
+    addFloat("nonlinear_drive", "DEGENERATION", { 0.0f, 1.0f }, 0.0f);
+
     // Independent FILTER envelope; kept separate from the amplifier ADSR.
     addFloat("filter_attack", "FILTER PANIC", { 0.001f, 5.0f }, 0.02f);
     addFloat("filter_decay", "FILTER DECAY", { 0.001f, 5.0f }, 0.5f);
