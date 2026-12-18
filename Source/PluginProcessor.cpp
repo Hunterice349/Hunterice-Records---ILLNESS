@@ -119,6 +119,8 @@ public:
         initializeSmoother(subSmoother, sub.get(), getSampleRate());
         initializeSmoother(noiseSmoother, noise.get(), getSampleRate());
         initializeSmoother(driftSmoother, drift.get(), getSampleRate());
+        initializeSmoother(waveform1Smoother, waveform1.get(), getSampleRate());
+        initializeSmoother(waveform2Smoother, waveform2.get(), getSampleRate());
         noteVelocity = velocity;
         for (auto& p : phase1) p = random.nextFloat();
         for (auto& p : phase2) p = random.nextFloat();
@@ -158,8 +160,8 @@ public:
 
         updateEnvelope();
         const auto count = juce::jlimit(1, maxUnisonVoices, juce::roundToInt(voices.get()));
-        const auto waveA = juce::roundToInt(waveform1.get());
-        const auto waveB = juce::roundToInt(waveform2.get());
+        waveform1Smoother.setTargetValue(waveform1.get());
+        waveform2Smoother.setTargetValue(waveform2.get());
         levelSmoother.setTargetValue(level.get());
         detuneSmoother.setTargetValue(detune.get());
         osc2LevelSmoother.setTargetValue(osc2Level.get());
@@ -184,6 +186,8 @@ public:
             const auto subGain = subSmoother.getNextValue();
             const auto noiseGain = noiseSmoother.getNextValue();
             const auto master = levelSmoother.getNextValue();
+            const auto waveA = waveform1Smoother.getNextValue();
+            const auto waveB = waveform2Smoother.getNextValue();
             const auto pitchDrift = 1.0f + std::sin(driftPhase) * driftAmount * 0.0015f;
             const auto bend = pitchBendSmoother.getNextValue();
             const auto bentNoteFrequency = noteFrequency * std::pow(2.0f, bend / 12.0f);
@@ -199,9 +203,19 @@ public:
                                                          bentNoteFrequency * pitchDrift * spread);
                 const auto incA = juce::jlimit(0.000001f, 0.45f, baseFrequency / (float) getSampleRate());
                 const auto incB = juce::jlimit(0.000001f, 0.45f, baseFrequency * 1.003f / (float) getSampleRate());
-                const auto modulator = renderWave(waveB, phase2[(size_t) u], incB);
+                const auto waveBLower = juce::jlimit(0, 3, (int) std::floor(waveB));
+                const auto waveBUpper = juce::jmin(3, waveBLower + 1);
+                const auto waveBMix = juce::jlimit(0.0f, 1.0f, waveB - (float) waveBLower);
+                const auto modulatorLower = renderWave(waveBLower, phase2[(size_t) u], incB);
+                const auto modulatorUpper = renderWave(waveBUpper, phase2[(size_t) u], incB);
+                const auto modulator = modulatorLower + (modulatorUpper - modulatorLower) * waveBMix;
                 const auto modulatedPhase = phase1[(size_t) u] + modulator * fmAmount * 0.12f;
-                sumA += renderWave(waveA, modulatedPhase, incA);
+                const auto waveALower = juce::jlimit(0, 3, (int) std::floor(waveA));
+                const auto waveAUpper = juce::jmin(3, waveALower + 1);
+                const auto waveAMix = juce::jlimit(0.0f, 1.0f, waveA - (float) waveALower);
+                const auto oscALower = renderWave(waveALower, modulatedPhase, incA);
+                const auto oscAUpper = renderWave(waveAUpper, modulatedPhase, incA);
+                sumA += oscALower + (oscAUpper - oscALower) * waveAMix;
                 sumB += modulator;
                 phase1[(size_t) u] += incA;
                 phase2[(size_t) u] += incB;
@@ -266,6 +280,7 @@ private:
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> osc2LevelSmoother, balanceSmoother;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> shapingSmoother, fmSmoother;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> subSmoother, noiseSmoother, driftSmoother;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> waveform1Smoother, waveform2Smoother;
     juce::Random random;
     std::array<float, maxUnisonVoices> phase1 {};
     std::array<float, maxUnisonVoices> phase2 {};
