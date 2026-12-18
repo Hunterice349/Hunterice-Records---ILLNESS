@@ -270,11 +270,16 @@ namespace
                                    y + rowH * 0.3f, std::abs(depth) * barW * 0.5f,
                                    rowH * 0.36f, 2.0f);
             g.setColour(textColour);
-            const auto status = source == 0 || target == 0 ? "OFF" :
+            const auto routeName = source == 0 || target == 0 ? "OFF" :
                 (sourceNames[source] + "  >  " + targetNames[target]);
-            g.drawText(status, barX + barW + 12.0f, (int) y,
-                       juce::roundToInt(inner.getRight() - barX - barW - 14.0f), (int) rowH,
-                       juce::Justification::centredLeft);
+            const auto depthLabel = (depth > 0.0f ? "+" : "")
+                + juce::String(depth * 100.0f, 0) + "%";
+            const auto labelArea = juce::Rectangle<int>(
+                (int) (barX + barW + 12.0f), (int) y,
+                juce::roundToInt(inner.getRight() - barX - barW - 14.0f), (int) rowH);
+            g.drawText(routeName, labelArea.withTrimmedRight(58), juce::Justification::centredLeft);
+            g.setColour(mutedColour);
+            g.drawText(depthLabel, labelArea.removeFromRight(54), juce::Justification::centredRight);
         }
     }
 
