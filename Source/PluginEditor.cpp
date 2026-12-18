@@ -1,4 +1,5 @@
 #include "PluginEditor.h"
+#include <cmath>
 
 namespace
 {
@@ -22,7 +23,7 @@ namespace
         g.setColour(accentColour.withAlpha(0.75f));
         g.drawRoundedRectangle(area, 9.0f, 1.0f);
         g.setColour(mutedColour);
-        g.setFont(juce::Font(12.0f, juce::Font::bold));
+        g.setFont(juce::Font(juce::FontOptions(12.0f, juce::Font::bold)));
         g.drawText(heading, area.reduced(12.0f).removeFromTop(20.0f), juce::Justification::centredLeft);
     }
 
