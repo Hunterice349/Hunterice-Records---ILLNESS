@@ -23,6 +23,10 @@ for fragment, description in (
     ("aftermathReverb.processStereo", "stereo reverb processing"),
     ("chorus.process(voiceContext)", "chorus voice processing"),
     ("aftermathCompressor.process(compressorContext)", "compressor processing"),
+    ("const auto sanitizeFxBuffer", "shared finite guard between effect stages"),
+    ("if (sanitizeFxBuffer())\n        aftermathReverb.reset();", "reverb state recovery"),
+    ("if (sanitizeFxBuffer())\n        for (auto& chorusVoice : aftermathChorusVoices)", "chorus state recovery"),
+    ("if (sanitizeFxBuffer())\n        aftermathCompressor.reset();", "compressor state recovery"),
 ):
     require(fragment, description)
 
