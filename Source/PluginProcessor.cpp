@@ -1012,8 +1012,10 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
         if (position.hasValue())
         {
             const auto bpm = position->getBpm();
-            if (bpm.hasValue() && *bpm > 0.0)
-                hostBpm = (float) *bpm;
+            // Ignore non-finite host tempo values and bound pathological values
+            // before they reach the sample-rate LFO phase accumulator.
+            if (bpm.hasValue() && std::isfinite(*bpm) && *bpm > 0.0)
+                hostBpm = juce::jlimit(1.0f, 1000.0f, (float) *bpm);
         }
     }
 
