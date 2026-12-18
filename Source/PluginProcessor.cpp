@@ -125,7 +125,7 @@ public:
 
         for (int i = 0; i < numSamples; ++i)
         {
-            driftPhase += 0.0007f;
+            // Keep analog drift speed consistent at every host sample rate (0.25 Hz).\n            driftPhase += (twoPi * 0.25f) / (float) getSampleRate();
             if (driftPhase >= twoPi) driftPhase -= twoPi;
             const auto pitchDrift = 1.0f + std::sin(driftPhase) * driftAmount * 0.0015f;
             float sumA = 0.0f;
