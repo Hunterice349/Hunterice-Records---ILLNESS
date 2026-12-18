@@ -323,3 +323,49 @@ print(
     f"{len(processor_destinations)-1} destinations, "
     "8 routes, UI/APVTS/DSP indices aligned, MIDI and smoothing guards present."
 )
+
+# Sustain pedal release (CC64) must release only sustain-held notes on that
+# channel and must not terminate shared envelopes while another channel is held.
+cc64_block = re.search(
+    r'if \(controller == 64\)(.*?)\n                \}\n                else if \(controller == 121',
+    PROCESSOR, re.S
+)
+if not cc64_block:
+    fail("Missing dedicated MIDI CC64 sustain-pedal handling")
+cc64_body = cc64_block.group(1)
+for required in (
+    "sustainPedalDown[channel] && !pedalDown",
+    "for (auto& count : sustainedMidiNotes[channel])",
+    "released += count",
+    "count = 0",
+    "activeMidiNoteCount = juce::jmax(0, activeMidiNoteCount - released)",
+    "if (activeMidiNoteCount == 0)",
+    "filterEnvelope.noteOff()",
+    "matrixAmpEnvelope.noteOff()",
+    "sustainPedalDown[channel] = pedalDown",
+):
+    if required not in cc64_body:
+        fail(f"Unsafe MIDI CC64 sustain release: missing {required}")
+
+# CC120/123 are channel-scoped; All Sound Off resets immediately, while
+# All Notes Off enters the envelope release stage.
+cc120_block = re.search(
+    r'else if \(controller == 120 \|\| controller == 123\)(.*?)\n                \}',
+    PROCESSOR, re.S
+)
+if not cc120_block:
+    fail("Missing MIDI CC120/123 handling")
+cc120_body = cc120_block.group(1)
+for required in (
+    "heldMidiNotes[channel][note] = 0",
+    "sustainedMidiNotes[channel][note] = 0",
+    "activeMidiNoteCount = juce::jmax(0, activeMidiNoteCount - released)",
+    "if (activeMidiNoteCount == 0)",
+    "if (controller == 120)",
+    "filterEnvelope.reset()",
+    "matrixAmpEnvelope.reset()",
+    "filterEnvelope.noteOff()",
+    "matrixAmpEnvelope.noteOff()",
+):
+    if required not in cc120_body:
+        fail(f"Unsafe MIDI channel panic/all-notes-off handling: missing {required}")
