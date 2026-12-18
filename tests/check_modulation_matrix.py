@@ -231,9 +231,19 @@ if "std::isfinite(*bpm)" not in PROCESSOR:
     fail("Tempo-synced LFO must reject non-finite host BPM values")
 if "juce::jlimit(1.0f, 1000.0f, (float) *bpm)" not in PROCESSOR:
     fail("Tempo-synced LFO host BPM must be bounded")
-if "const auto cyclesPerSecond = sync == 0 ? rate" not in PROCESSOR:
-    fail("LFO sync must retain free-rate mode")
-if "(hostBpm / 60.0f) * syncMultipliers" not in PROCESSOR:
+if "lfoSyncSmoothers" not in HEADER:
+    fail("LFO tempo-sync transition smoother is missing")
+if "lfoSyncSmoothers[(size_t) lfo].setCurrentAndTargetValue" not in PROCESSOR:
+    fail("LFO sync smoother must initialize from restored APVTS state")
+if "lfoSyncSmoothers[lfo].setTargetValue(juce::jlimit(0.0f, 5.0f," not in PROCESSOR:
+    fail("LFO sync automation must be smoothed and bounded")
+if "lfoSyncSmoothers[(size_t) lfo].getNextValue()" not in PROCESSOR:
+    fail("LFO sync smoother is not consumed per sample")
+if "if (syncLower == 0)" not in PROCESSOR or "firstSyncedRate - rate" not in PROCESSOR:
+    fail("LFO Free-to-sync transition must interpolate from free rate")
+if "const auto multiplier = syncMultipliers[lowerIndex]" not in PROCESSOR:
+    fail("Adjacent tempo divisions must interpolate without a rate jump")
+if "(hostBpm / 60.0f) * multiplier" not in PROCESSOR:
     fail("Tempo-synced LFO must derive rate from host BPM")
 
 if "std::array<std::atomic<float>, 4> matrixOscillatorModulation" not in HEADER:
