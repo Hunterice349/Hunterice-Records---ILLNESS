@@ -485,7 +485,9 @@ IllnessAudioProcessorEditor::IllnessAudioProcessorEditor(IllnessAudioProcessor& 
         "OBSTRUCTION / Mode Blend", "AGGRESSION / Self Osc", "REPETITION / Delay Feedback",
         "HAUNTED / Delay Wet", "BRUTALITY / Distortion Drive", "CONTAMINATION / Distortion Wet",
         "FLESH / Pitch (±24 semitones)", "POSSESSION / Osc Balance",
-        "MALFORMATION / Wave Shape", "MUTILATION / Oscillator FM" };
+        "MALFORMATION / Wave Shape", "MUTILATION / Oscillator FM",
+        "MADNESS / Ring Mod", "DISTORTED REALITY / Wavefold", "PARANOIA / Random Pitch",
+        "DEGENERATION / Nonlinear Drive", "DISSOCIATION / FM" };
     for (int slot = 1; slot <= 8; ++slot)
     {
         const auto suffix = juce::String(slot);
