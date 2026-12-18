@@ -132,6 +132,7 @@ private:
     std::array<std::atomic<float>*, 8> matrixDestinationParams {};
     std::array<std::atomic<float>*, 8> matrixDepthParams {};
     std::array<juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear>, 8> matrixDepthSmoothers;
+    std::array<juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear>, 8> matrixSourceSmoothers;
     std::array<float, 8> matrixRandomValues {};
     float matrixRandomPhase = 0.0f;
     float matrixInstabilityPhase = 0.0f;
