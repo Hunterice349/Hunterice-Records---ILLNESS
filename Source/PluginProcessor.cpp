@@ -669,6 +669,8 @@ void IllnessAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock
 {
     distortionTypeParam = parameters.getRawParameterValue("distortion_type");
     currentSampleRate = sampleRate;
+    hostBpmSmoother.reset(sampleRate, 0.02);
+    hostBpmSmoother.setCurrentAndTargetValue(120.0f);
     synthesiser.setCurrentPlaybackSampleRate(sampleRate);
     filterCutoffSmoother.reset(sampleRate, 0.02);
     filterResonanceSmoother.reset(sampleRate, 0.02);
@@ -1029,9 +1031,11 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
                 hostBpm = juce::jlimit(1.0f, 1000.0f, (float) *bpm);
         }
     }
+    hostBpmSmoother.setTargetValue(hostBpm);
 
     for (int sample = 0; sample < buffer.getNumSamples(); ++sample)
     {
+        const auto smoothedHostBpm = hostBpmSmoother.getNextValue();
         // Apply every MIDI note transition at its exact sample offset.
         while (hasNextMidiEvent && nextMidiSample <= sample)
         {
@@ -1198,7 +1202,7 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
             const auto syncLower = (int) std::floor(syncPosition);
             if (syncLower == 0)
             {
-                const auto firstSyncedRate = (hostBpm / 60.0f) * syncMultipliers[1];
+                const auto firstSyncedRate = (smoothedHostBpm / 60.0f) * syncMultipliers[1];
                 cyclesPerSecond += (firstSyncedRate - rate) * syncPosition;
             }
             else
@@ -1208,7 +1212,7 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
                 const auto divisionBlend = syncPosition - (float) lowerIndex;
                 const auto multiplier = syncMultipliers[lowerIndex]
                     + (syncMultipliers[upperIndex] - syncMultipliers[lowerIndex]) * divisionBlend;
-                cyclesPerSecond = (hostBpm / 60.0f) * multiplier;
+                cyclesPerSecond = (smoothedHostBpm / 60.0f) * multiplier;
             }
             auto phase = lfoPhase[(size_t) lfo] + phaseOffset;
             phase -= std::floor(phase);
