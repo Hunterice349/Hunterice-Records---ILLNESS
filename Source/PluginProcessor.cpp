@@ -691,9 +691,13 @@ void IllnessAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock
     matrixRandomValues.fill(0.0f);
     for (int slot = 0; slot < 8; ++slot)
     {
+        const auto suffix = juce::String(slot + 1);
+        matrixSourceParams[(size_t) slot] = parameters.getRawParameterValue("matrix" + suffix + "_source");
+        matrixDestinationParams[(size_t) slot] = parameters.getRawParameterValue("matrix" + suffix + "_destination");
+        matrixDepthParams[(size_t) slot] = parameters.getRawParameterValue("matrix" + suffix + "_depth");
         matrixDepthSmoothers[(size_t) slot].reset(sampleRate, 0.02);
         matrixDepthSmoothers[(size_t) slot].setCurrentAndTargetValue(
-            parameters.getRawParameterValue("matrix" + juce::String(slot + 1) + "_depth")->load());
+            matrixDepthParams[(size_t) slot]->load(std::memory_order_relaxed));
     }
     for (int lfo = 0; lfo < 2; ++lfo)
     {
@@ -949,15 +953,10 @@ void IllnessAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
         parameters.getRawParameterValue("lfo1_phase"), parameters.getRawParameterValue("lfo2_phase") };
     const std::array<std::atomic<float>*, 2> lfoSyncParams {
         parameters.getRawParameterValue("lfo1_sync"), parameters.getRawParameterValue("lfo2_sync") };
-    std::array<std::atomic<float>*, 8> matrixSourceParams {};
-    std::array<std::atomic<float>*, 8> matrixDestinationParams {};
     for (int slot = 0; slot < 8; ++slot)
     {
-        const auto suffix = juce::String(slot + 1);
-        matrixSourceParams[(size_t) slot] = parameters.getRawParameterValue("matrix" + suffix + "_source");
-        matrixDestinationParams[(size_t) slot] = parameters.getRawParameterValue("matrix" + suffix + "_destination");
         matrixDepthSmoothers[(size_t) slot].setTargetValue(
-            parameters.getRawParameterValue("matrix" + suffix + "_depth")->load(std::memory_order_relaxed));
+            matrixDepthParams[(size_t) slot]->load(std::memory_order_relaxed));
     }
     for (size_t lfo = 0; lfo < 2; ++lfo)
     {
