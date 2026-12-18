@@ -87,12 +87,14 @@ namespace
 
     void drawEnvelopePreview(juce::Graphics& g, juce::Rectangle<float> area,
                              float attack, float decay, float sustain, float release,
-                             float curve, const juce::String& heading)
+                             float curve, float depth, const juce::String& heading)
     {
         drawPreviewFrame(g, area, heading);
         auto graph = area.reduced(18.0f, 34.0f);
+        graph.removeFromBottom(13.0f);
         const auto bottom = graph.getBottom() - 3.0f;
-        const auto peak = graph.getY() + 5.0f;
+        const auto safeDepth = juce::jlimit(0.0f, 1.0f, depth);
+        const auto peak = bottom - (bottom - (graph.getY() + 5.0f)) * safeDepth;
         const auto a = juce::jmax(0.001f, attack);
         const auto d = juce::jmax(0.001f, decay);
         const auto r = juce::jmax(0.001f, release);
@@ -134,6 +136,10 @@ namespace
         }
         g.setColour(accentColour);
         g.strokePath(path, juce::PathStrokeType(2.0f));
+        g.setColour(mutedColour);
+        g.setFont(juce::Font(juce::FontOptions(9.0f)));
+        g.drawText("DEPTH " + juce::String(safeDepth * 100.0f, 0) + "%   •   MODEL PREVIEW",
+                   area.reduced(12.0f).removeFromBottom(13.0f), juce::Justification::centredRight);
     }
 
     float previewWave(int waveform, float phase, float shape)
@@ -764,13 +770,14 @@ void IllnessAudioProcessorEditor::paint(juce::Graphics& g)
             readParameter(audioProcessor, "amp_decay", 0.4f),
             readParameter(audioProcessor, "amp_sustain", 0.7f),
             readParameter(audioProcessor, "amp_release", 0.6f),
-            readParameter(audioProcessor, "trauma_curve", 0.5f), "ORGANIC RESPONSE  /  AMP ENV");
+            readParameter(audioProcessor, "trauma_curve", 0.5f), 1.0f, "ORGANIC RESPONSE  /  AMP ENV");
         drawEnvelopePreview(g, { (float) left + cardW + 16.0f, cardY, cardW, cardH },
             readParameter(audioProcessor, "filter_attack", 0.02f),
             readParameter(audioProcessor, "filter_decay", 0.5f),
             readParameter(audioProcessor, "filter_sustain", 0.0f),
             readParameter(audioProcessor, "filter_release", 0.4f),
-            readParameter(audioProcessor, "trauma_curve", 0.5f), "STRANGULATION  /  FILTER ENV");
+            readParameter(audioProcessor, "trauma_curve", 0.5f),
+            readParameter(audioProcessor, "filter_env_depth"), "STRANGULATION  /  FILTER ENV");
     }
     else if (pageNames[activePage] == "FLESH")
     {
