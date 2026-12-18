@@ -40,6 +40,15 @@ private:
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> filterDriveSmoother;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> masterOutputSmoother;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> filterModeSmoother;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> filterEnvDepthSmoother;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> filterFmAmountSmoother;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> filterFmRateSmoother;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> filterModeBlendSmoother;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> filterAggressionSmoother;
+    juce::ADSR filterEnvelope;
+    std::array<std::array<bool, 128>, 16> heldMidiNotes {};
+    int activeMidiNoteCount = 0;
+    float filterFmPhase = 0.0f;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(IllnessAudioProcessor)
 };
