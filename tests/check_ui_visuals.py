@@ -109,12 +109,15 @@ if control_counts.get("AFTERMATH", 0) != 25:
     fail("AFTERMATH control inventory changed unexpectedly; review its grid layout")
 
 expected_control_counts = {
-    "FLESH": 12, "FILTER": 9, "MOD": 6, "LFO": 16,
-    "ENV": 10, "AFTERMATH": 25, "FINAL DECAY": 5, "MATRIX": 24,
+    "FLESH": 12, "FILTER": 9, "MOD": 6, "LFO": 6,
+    "ENV": 10, "AFTERMATH": 25, "FINAL DECAY": 5, "MATRIX": 3,
 }
 for page, expected in expected_control_counts.items():
     if control_counts.get(page, 0) != expected:
         fail(f"{page} control inventory changed: expected {expected}, got {control_counts.get(page, 0)}")
+
+if "for (int n = 1; n <= 2; ++n)" not in EDITOR or "for (int slot = 1; slot <= 8; ++slot)" not in EDITOR:
+    fail("Dynamic LFO and MATRIX controls must retain both complete indexed slot loops")
 
 if "setResizeLimits(812, 630, 2320, 1800)" not in EDITOR:
     fail("Editor must retain its tested minimum and maximum resize bounds")
