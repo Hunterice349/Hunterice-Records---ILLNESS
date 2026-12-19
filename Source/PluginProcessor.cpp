@@ -83,7 +83,7 @@ float renderWave(int waveform, float phase, float increment) noexcept
         {
             // Band-limited additive spectra: harmonic count is bounded by Nyquist.
             // ORGAN emphasizes even harmonics; FORMANT uses a fixed vowel-like spectral peak.
-            static constexpr std::array<float, 6> organWeights { 1.0f, 0.62f, 0.38f, 0.24f, 0.15f, 0.09f };
+            static constexpr std::array<float, 6> organWeights { 0.24f, 1.0f, 0.16f, 0.72f, 0.10f, 0.48f };
             static constexpr std::array<float, 6> formantWeights { 0.18f, 0.55f, 1.0f, 0.78f, 0.42f, 0.18f };
             const auto& weights = waveform == 5 ? organWeights : formantWeights;
             const auto maxHarmonic = juce::jlimit(1, 6, (int) std::floor(0.45f / increment));
