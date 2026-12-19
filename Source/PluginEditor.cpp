@@ -38,8 +38,8 @@ namespace
         if (id == "illness_level") return "Main output level of the primary oscillator.";
         if (id == "unison_voices") return "Number of layered oscillator voices. More voices create a thicker sound.";
         if (id == "unison_detune") return "Detunes the unison voices for width and movement.";
-        if (id == "waveform") return "Selects the primary oscillator waveform: sine, saw, square, or triangle.";
-        if (id == "waveform2") return "Selects the waveform used by the second oscillator.";
+        if (id == "waveform") return "Selects the primary oscillator waveform: sine, saw, square, triangle, pulse, organ, or formant.";
+        if (id == "waveform2") return "Selects the second oscillator waveform; it also shapes the FM character.";
         if (id == "osc2_level") return "Level of the second oscillator.";
         if (id == "osc_balance") return "Balances the oscillator contribution.";
         if (id == "wave_shaping") return "Bends the oscillator waveform toward a more aggressive shape.";
@@ -529,8 +529,8 @@ IllnessAudioProcessorEditor::IllnessAudioProcessorEditor(IllnessAudioProcessor& 
     addSlider("FLESH", "illness_level", "ILLNESS");
     addSlider("FLESH", "unison_voices", "MOANS");
     addSlider("FLESH", "unison_detune", "TEARFULNESS");
-    addChoice("FLESH", "waveform", "NIGHTMARE", { "Sine", "Saw", "Square", "Triangle" });
-    addChoice("FLESH", "waveform2", "SECOND FLESH", { "Sine", "Saw", "Square", "Triangle" });
+    addChoice("FLESH", "waveform", "NIGHTMARE", { "Sine", "Saw", "Square", "Triangle", "Pulse", "Organ", "Formant" });
+    addChoice("FLESH", "waveform2", "SECOND FLESH", { "Sine", "Saw", "Square", "Triangle", "Pulse", "Organ", "Formant" });
     addSlider("FLESH", "osc2_level", "SECOND OSCILLATOR");
     addSlider("FLESH", "osc_balance", "POSSESSION");
     addSlider("FLESH", "wave_shaping", "MALFORMATION");
