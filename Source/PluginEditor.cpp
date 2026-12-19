@@ -1,4 +1,5 @@
 #include "PluginEditor.h"
+#include <BinaryData.h>
 #include <cmath>
 
 namespace
@@ -8,6 +9,20 @@ namespace
     const juce::Colour accentColour(0xff8e3948);
     const juce::Colour textColour(0xffe0d0d3);
     const juce::Colour mutedColour(0xffa77b83);
+
+    juce::Image loadEmbeddedPng(const juce::String& originalFilename)
+    {
+        for (int i = 0; i < BinaryData::namedResourceListSize; ++i)
+        {
+            if (juce::String(BinaryData::originalFilenames[i]) == originalFilename)
+            {
+                int dataSize = 0;
+                if (const auto* data = BinaryData::getNamedResource(BinaryData::namedResourceList[i], dataSize))
+                    return juce::ImageCache::getFromMemory(data, dataSize);
+            }
+        }
+        return {};
+    }
 
     float readParameter(const IllnessAudioProcessor& processor, const juce::String& id, float fallback = 0.0f)
     {
@@ -466,8 +481,35 @@ namespace
     }
 }
 
+void IllnessKnobLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int width, int height,
+                                                   float sliderPosProportional, float rotaryStartAngle,
+                                                   float rotaryEndAngle, juce::Slider& slider)
+{
+    if (knobImage.isNull())
+    {
+        juce::LookAndFeel_V4::drawRotarySlider(g, x, y, width, height, sliderPosProportional,
+                                               rotaryStartAngle, rotaryEndAngle, slider);
+        return;
+    }
+
+    const auto diameter = (float) juce::jmax(1, juce::jmin(width, height) - 12);
+    const auto cx = (float) x + (float) width * 0.5f;
+    const auto cy = (float) y + (float) height * 0.5f;
+    const auto angle = rotaryStartAngle + sliderPosProportional * (rotaryEndAngle - rotaryStartAngle);
+    const auto imageArea = juce::Rectangle<float>(-diameter * 0.5f, -diameter * 0.5f, diameter, diameter);
+    g.saveState();
+    g.addTransform(juce::AffineTransform::rotation(angle, cx, cy));
+    g.drawImageWithin(knobImage, juce::roundToInt(cx - diameter * 0.5f),
+                      juce::roundToInt(cy - diameter * 0.5f),
+                      juce::roundToInt(diameter), juce::roundToInt(diameter),
+                      juce::RectanglePlacement::centred);
+    g.restoreState();
+}
+
 IllnessAudioProcessorEditor::IllnessAudioProcessorEditor(IllnessAudioProcessor& p)
-    : AudioProcessorEditor(&p), audioProcessor(p)
+    : AudioProcessorEditor(&p), audioProcessor(p),
+      chassisImage(loadEmbeddedPng("Корпус.png")),
+      knobLookAndFeel(loadEmbeddedPng("Крутилка.png"))
 {
     // Restore the last editor geometry and selected page from the plugin state.
     // Values are clamped so malformed/old host state cannot create an unusable window.
@@ -632,6 +674,7 @@ void IllnessAudioProcessorEditor::addSlider(const juce::String& page, const juce
     control->label.setTooltip(parameterHelp(id));
     control->slider.setTooltip(parameterHelp(id));
     control->slider.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
+    control->slider.setLookAndFeel(&knobLookAndFeel);
     // A bounded 270-degree sweep: left stop is minimum, right stop is maximum.
     // The control remains continuous; there are no detents or quantized steps.
     control->slider.setRotaryParameters(juce::MathConstants<float>::pi * 1.25f,
@@ -818,6 +861,10 @@ void IllnessAudioProcessorEditor::paint(juce::Graphics& g)
     constexpr float designWidth = 1160.0f;
     constexpr float designHeight = 900.0f;
     g.fillAll(backgroundColour);
+    // Keep the supplied 16:9 chassis artwork proportional; never stretch it.
+    if (chassisImage.isValid())
+        g.drawImageWithin(chassisImage, 0, 0, (int) designWidth, (int) designHeight,
+                          juce::RectanglePlacement::centred);
     g.setColour(accentColour);
     g.drawRoundedRectangle(juce::Rectangle<float>(0.0f, 0.0f, designWidth, designHeight).reduced(10.0f), 16.0f, 2.0f);
 
@@ -829,7 +876,7 @@ void IllnessAudioProcessorEditor::paint(juce::Graphics& g)
     g.drawText("BIO-HORROR SYNTHESIZER  /  ANALOG ORGANIC ENGINE",
                30, 65, (int) designWidth - 60, 22, juce::Justification::centredLeft);
 
-    g.setColour(panelColour);
+    g.setColour(panelColour.withAlpha(chassisImage.isValid() ? 0.28f : 1.0f));
     g.fillRoundedRectangle(juce::Rectangle<float>(22.0f, 132.0f,
                               designWidth - 44.0f, designHeight - 154.0f), 12.0f);
     g.setColour(accentColour.withAlpha(0.65f));
