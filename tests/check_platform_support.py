@@ -3,6 +3,7 @@
 from pathlib import Path
 
 cmake = Path("CMakeLists.txt").read_text(encoding="utf-8")
+assert "LANGUAGES C CXX" in cmake, "JUCE cross-platform configuration requires both C and C++ compiler languages."
 workflow = Path(".github/workflows/cross-platform.yml").read_text(encoding="utf-8")
 readme = Path("README.md").read_text(encoding="utf-8")
 
