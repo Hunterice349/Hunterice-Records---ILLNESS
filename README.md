@@ -1,6 +1,6 @@
 # ILLNESS — Bio-Horror Synthesizer
 
-ILLNESS is a real-time subtractive/FM hybrid software synthesizer with an organic, dark bio-horror sound identity. It is built with JUCE and CMake and targets Windows VST3 first.
+ILLNESS is a real-time subtractive/FM hybrid software synthesizer with an organic, dark bio-horror sound identity. It is built with JUCE and CMake and targets VST3 across Windows, macOS and Linux, with Apple AU support on macOS and a standalone app build on each platform.
 
 ## Architecture
 
