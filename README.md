@@ -27,6 +27,24 @@ The installer:
 
 If a custom install folder is selected, add that folder to the DAW's VST3 search paths and rescan plugins. The standard VST3 directory is the recommended choice for automatic discovery by most Windows DAWs.
 
+## Supported platforms and installation
+
+- **Windows x64:** VST3 for 64-bit DAWs; the Windows installer lets you choose the destination drive and folder. The standalone application is also built.
+- **macOS:** VST3 and Audio Unit (AU) for compatible hosts, plus a standalone application. Separate Intel and Apple Silicon CI builds are produced.
+- **Linux x64:** VST3 for compatible hosts, plus a standalone application.
+
+Use the plugin format supported by the host. A DAW that supports VST3 can load the VST3 build; a macOS DAW that supports AU can use the AU build. Hosts that support neither format cannot load this plugin. The standalone build runs without a DAW.
+
+Typical user plugin locations:
+- Windows VST3: `C:\\Program Files\\Common Files\\VST3`
+- macOS VST3: `~/Library/Audio/Plug-Ins/VST3`
+- macOS AU: `~/Library/Audio/Plug-Ins/Components`
+- Linux VST3: `~/.vst3`
+
+After copying a plugin bundle into the appropriate location, restart the DAW or rescan its plugin paths. The macOS CI artifacts are unsigned; distribution outside a developer/test environment requires Apple Developer ID code signing and notarization. Linux builds target the GitHub Ubuntu runner environment and may require compatible system libraries on older distributions.
+
+No software can guarantee operation on literally every computer or every DAW: CPU architecture, operating-system version, host format support, audio drivers and system dependencies matter. This project currently targets Windows x64, macOS Intel/Apple Silicon, and Linux x64; it does not provide 32-bit, Windows ARM-native, or Linux ARM builds.
+
 ## Presets, projects and moving installations
 
 At this revision, ILLNESS has no separate external factory-sample, graphics, or user-preset data directory: the VST3 bundle is the installed product, and plugin parameter state is stored by the DAW in its project or plugin-preset state.
