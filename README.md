@@ -30,7 +30,7 @@ If a custom install folder is selected, add that folder to the DAW's VST3 search
 ## Supported platforms and installation
 
 - **Windows x64:** VST3 for 64-bit DAWs; the Windows installer lets you choose the destination drive and folder. The standalone application is also built.
-- **macOS:** VST3 and Audio Unit (AU) for compatible hosts, plus a standalone application. Separate Intel and Apple Silicon CI builds are produced.
+- **macOS:** VST3 and Audio Unit (AU) for compatible hosts, plus a standalone application. A universal Intel and Apple Silicon CI build is produced.
 - **Linux x64:** VST3 for compatible hosts, plus a standalone application.
 
 Use the plugin format supported by the host. A DAW that supports VST3 can load the VST3 build; a macOS DAW that supports AU can use the AU build. Hosts that support neither format cannot load this plugin. The standalone build runs without a DAW.
