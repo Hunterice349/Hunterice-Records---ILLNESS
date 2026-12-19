@@ -20,6 +20,8 @@ jobs:
 
       - name: Visual Dashboard Regression Audit
         run: python tests/check_ui_visuals.py
+      - name: Musician-Facing UI Guidance Audit
+        run: python tests/check_ui_guidance.py
       - name: Psychosis Engine Regression Audit
         run: python tests/check_psychosis_engine.py
       - name: AFTERMATH and FINAL DECAY Regression Audit
