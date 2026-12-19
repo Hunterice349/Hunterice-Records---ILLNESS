@@ -33,6 +33,9 @@ jobs:
       - name: Project State and Editor Persistence Audit
         run: python tests/check_state_contract.py
 
+      - name: Cross-Platform Configuration Regression Audit
+        run: python tests/check_platform_support.py
+
       - name: Windows Installer Safety Regression Audit
         run: python tests/check_installer.py
 
