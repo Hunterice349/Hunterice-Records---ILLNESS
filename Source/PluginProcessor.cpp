@@ -326,19 +326,24 @@ public:
                 const auto waveBLower = juce::jlimit(0, 6, (int) std::floor(waveB));
                 const auto waveBUpper = juce::jmin(6, waveBLower + 1);
                 const auto waveBMix = juce::jlimit(0.0f, 1.0f, waveB - (float) waveBLower);
-                const auto modulatorLower = renderWave(waveBLower, phase2[(size_t) u], incB);
-                const auto modulatorUpper = renderWave(waveBUpper, phase2[(size_t) u], incB);
-                const auto modulator = modulatorLower + (modulatorUpper - modulatorLower) * waveBMix;
-                const auto modulatedPhase = phase1[(size_t) u]
-                    + modulator * (fmAmount * 0.12f + dissociationAmount * 0.3f);
-                const auto waveALower = juce::jlimit(0, 6, (int) std::floor(waveA));
-                const auto waveAUpper = juce::jmin(6, waveALower + 1);
-                const auto waveAMix = juce::jlimit(0.0f, 1.0f, waveA - (float) waveALower);
-                const auto oscALower = renderWave(waveALower, modulatedPhase, incA);
-                const auto oscAUpper = renderWave(waveAUpper, modulatedPhase, incA);
                 if (voiceWeight > 0.0f)
                 {
-                    sumA += (oscALower + (oscAUpper - oscALower) * waveAMix) * voiceWeight;
+                    // Render only active unison layers. In the common one-voice
+                    // setting this avoids seven silent layers of oscillator work.
+                    const auto modulatorLower = renderWave(waveBLower, phase2[(size_t) u], incB);
+                    const auto modulator = waveBMix > 0.000001f
+                        ? modulatorLower + (renderWave(waveBUpper, phase2[(size_t) u], incB) - modulatorLower) * waveBMix
+                        : modulatorLower;
+                    const auto modulatedPhase = phase1[(size_t) u]
+                        + modulator * (fmAmount * 0.12f + dissociationAmount * 0.3f);
+                    const auto waveALower = juce::jlimit(0, 6, (int) std::floor(waveA));
+                    const auto waveAUpper = juce::jmin(6, waveALower + 1);
+                    const auto waveAMix = juce::jlimit(0.0f, 1.0f, waveA - (float) waveALower);
+                    const auto oscALower = renderWave(waveALower, modulatedPhase, incA);
+                    const auto oscillator = waveAMix > 0.000001f
+                        ? oscALower + (renderWave(waveAUpper, modulatedPhase, incA) - oscALower) * waveAMix
+                        : oscALower;
+                    sumA += oscillator * voiceWeight;
                     sumB += modulator * voiceWeight;
                     unisonWeightPower += voiceWeight * voiceWeight;
                     if (u == 0)

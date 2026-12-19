@@ -38,6 +38,9 @@ jobs:
       - name: Cross-Platform Configuration Regression Audit
         run: python tests/check_platform_support.py
 
+      - name: Real-Time Voice CPU Regression Audit
+        run: python tests/check_realtime_safety.py
+
       - name: Configure Windows
         if: runner.os == 'Windows'
         run: cmake -S . -B build -A x64
@@ -56,6 +59,15 @@ jobs:
       - name: Build macOS AU
         if: runner.os == 'macOS'
         run: cmake --build build --config Release --target ILLNESS_AU
+
+      - name: Validate Windows VST3 with pluginval
+        if: runner.os == 'Windows'
+        uses: Tracktion/pluginval/validate@v2
+        with:
+          plugins: build/ILLNESS_artefacts/Release/VST3/ILLNESS.vst3
+          strictness-level: 5
+          pluginval-version: v2.0.0-beta3
+          args: --skip-gui-tests --timeout-ms 120000
 
       - name: Upload platform plugins
         uses: actions/upload-artifact@v4
