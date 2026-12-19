@@ -70,6 +70,33 @@ float renderWave(int waveform, float phase, float increment) noexcept
             const auto fallingCorner = polyBlamp(std::fmod(phase + 0.5f, 1.0f), increment);
             return ideal + 8.0f * risingCorner - 8.0f * fallingCorner;
         }
+        case 4:
+        {
+            // 25% pulse with BLEP correction at both discontinuities.
+            auto value = phase < 0.25f ? 1.0f : -1.0f;
+            value += polyBlep(phase, increment);
+            value -= polyBlep(std::fmod(phase + 0.75f, 1.0f), increment);
+            return value;
+        }
+        case 5:
+        case 6:
+        {
+            // Band-limited additive spectra: harmonic count is bounded by Nyquist.
+            // ORGAN emphasizes even harmonics; FORMANT uses a fixed vowel-like spectral peak.
+            static constexpr std::array<float, 6> organWeights { 1.0f, 0.62f, 0.38f, 0.24f, 0.15f, 0.09f };
+            static constexpr std::array<float, 6> formantWeights { 0.18f, 0.55f, 1.0f, 0.78f, 0.42f, 0.18f };
+            const auto& weights = waveform == 5 ? organWeights : formantWeights;
+            const auto maxHarmonic = juce::jlimit(1, 6, (int) std::floor(0.45f / increment));
+            float value = 0.0f;
+            float weightSum = 0.0f;
+            for (int harmonic = 1; harmonic <= maxHarmonic; ++harmonic)
+            {
+                const auto weight = weights[(size_t) (harmonic - 1)];
+                value += std::sin(twoPi * phase * (float) harmonic) * weight;
+                weightSum += weight;
+            }
+            return weightSum > 0.0f ? value / weightSum : 0.0f;
+        }
         default: return std::sin(twoPi * phase);
     }
 }
@@ -296,16 +323,16 @@ public:
                                                          bentNoteFrequency * pitchDrift * spread);
                 const auto incA = juce::jlimit(0.000001f, 0.45f, baseFrequency / (float) getSampleRate());
                 const auto incB = juce::jlimit(0.000001f, 0.45f, baseFrequency * 1.003f / (float) getSampleRate());
-                const auto waveBLower = juce::jlimit(0, 3, (int) std::floor(waveB));
-                const auto waveBUpper = juce::jmin(3, waveBLower + 1);
+                const auto waveBLower = juce::jlimit(0, 6, (int) std::floor(waveB));
+                const auto waveBUpper = juce::jmin(6, waveBLower + 1);
                 const auto waveBMix = juce::jlimit(0.0f, 1.0f, waveB - (float) waveBLower);
                 const auto modulatorLower = renderWave(waveBLower, phase2[(size_t) u], incB);
                 const auto modulatorUpper = renderWave(waveBUpper, phase2[(size_t) u], incB);
                 const auto modulator = modulatorLower + (modulatorUpper - modulatorLower) * waveBMix;
                 const auto modulatedPhase = phase1[(size_t) u]
                     + modulator * (fmAmount * 0.12f + dissociationAmount * 0.3f);
-                const auto waveALower = juce::jlimit(0, 3, (int) std::floor(waveA));
-                const auto waveAUpper = juce::jmin(3, waveALower + 1);
+                const auto waveALower = juce::jlimit(0, 6, (int) std::floor(waveA));
+                const auto waveAUpper = juce::jmin(6, waveALower + 1);
                 const auto waveAMix = juce::jlimit(0.0f, 1.0f, waveA - (float) waveALower);
                 const auto oscALower = renderWave(waveALower, modulatedPhase, incA);
                 const auto oscAUpper = renderWave(waveAUpper, modulatedPhase, incA);
@@ -610,9 +637,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout IllnessAudioProcessor::creat
     addFloat("unison_voices", "MOANS", { 1.0f, 8.0f, 1.0f }, 1.0f);
     addFloat("unison_detune", "TEARFULNESS", { 0.0f, 50.0f }, 8.0f);
     p.push_back(std::make_unique<AudioParameterChoice>(ParameterID { "waveform", 1 }, "NIGHTMARE",
-        StringArray { "Sine", "Saw", "Square", "Triangle" }, 1));
+        StringArray { "Sine", "Saw", "Square", "Triangle", "Pulse", "Organ", "Formant" }, 1));
     p.push_back(std::make_unique<AudioParameterChoice>(ParameterID { "waveform2", 1 }, "SECOND FLESH",
-        StringArray { "Sine", "Saw", "Square", "Triangle" }, 0));
+        StringArray { "Sine", "Saw", "Square", "Triangle", "Pulse", "Organ", "Formant" }, 0));
     addFloat("osc2_level", "SECOND OSCILLATOR", { 0.0f, 1.0f }, 0.35f);
     addFloat("osc_balance", "POSSESSION", { 0.0f, 1.0f }, 0.5f);
     addFloat("wave_shaping", "MALFORMATION", { 0.0f, 1.0f }, 0.0f);
