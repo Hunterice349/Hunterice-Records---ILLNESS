@@ -24,6 +24,8 @@ jobs:
         run: python tests/check_ui_guidance.py
       - name: Psychosis Engine Regression Audit
         run: python tests/check_psychosis_engine.py
+      - name: Sound Design Expansion Regression Audit
+        run: python tests/check_sound_design_expansion.py
       - name: AFTERMATH and FINAL DECAY Regression Audit
         run: python tests/check_aftermath_engine.py
       - name: Host Contract and Effect Tail Regression Audit
