@@ -18,9 +18,7 @@ jobs:
           - os: ubuntu-latest
             platform: linux-x64
           - os: macos-latest
-            platform: macos-arm64
-          - os: macos-15-intel
-            platform: macos-intel
+            platform: macos-universal
     runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout
@@ -44,8 +42,12 @@ jobs:
         if: runner.os == 'Windows'
         run: cmake -S . -B build -A x64
 
-      - name: Configure macOS and Linux
-        if: runner.os != 'Windows'
+      - name: Configure macOS Universal
+        if: runner.os == 'macOS'
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
+
+      - name: Configure Linux
+        if: runner.os == 'Linux'
         run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 
       - name: Build VST3 and Standalone
