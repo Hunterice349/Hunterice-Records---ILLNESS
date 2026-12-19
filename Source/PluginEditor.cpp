@@ -529,8 +529,8 @@ IllnessAudioProcessorEditor::IllnessAudioProcessorEditor(IllnessAudioProcessor& 
     addSlider("FLESH", "illness_level", "ILLNESS");
     addSlider("FLESH", "unison_voices", "MOANS");
     addSlider("FLESH", "unison_detune", "TEARFULNESS");
-    addChoice("FLESH", "waveform", "NIGHTMARE", { "Sine", "Saw", "Square", "Triangle" });
-    addChoice("FLESH", "waveform2", "SECOND FLESH", { "Sine", "Saw", "Square", "Triangle" });
+    addChoice("FLESH", "waveform", "NIGHTMARE", { "Sine", "Saw", "Square", "Triangle", "Pulse", "Organ", "Formant" });
+    addChoice("FLESH", "waveform2", "SECOND FLESH", { "Sine", "Saw", "Square", "Triangle", "Pulse", "Organ", "Formant" });
     addSlider("FLESH", "osc2_level", "SECOND OSCILLATOR");
     addSlider("FLESH", "osc_balance", "POSSESSION");
     addSlider("FLESH", "wave_shaping", "MALFORMATION");
