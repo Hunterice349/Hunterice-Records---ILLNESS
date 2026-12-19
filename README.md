@@ -4,7 +4,7 @@ ILLNESS is a real-time subtractive/FM hybrid software synthesizer with an organi
 
 ## Architecture
 
-- **FLESH GENERATOR** — oscillator generation, unison, sub, noise and analog drift.
+- **FLESH GENERATOR** — two continuously morphable oscillators with seven wave choices (Sine, Saw, Square, Triangle, Pulse, Organ and Formant), unison, sub, noise and analog drift. Pulse uses BLEP edge correction; Organ and Formant use bounded additive harmonic spectra.
 - **STRANGULATION** — multimode resonant filtering and modulation.
 - **NERVOUS SYSTEM / ORGANIC RESPONSE** — LFOs, modulation routing and amp/filter envelopes.
 - **PSYCHOSIS ENGINE** — FM, ring modulation, wavefolding, random pitch and nonlinear shaping.
