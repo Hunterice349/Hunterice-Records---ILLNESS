@@ -4,6 +4,18 @@
 #include <memory>
 #include <vector>
 
+class IllnessKnobLookAndFeel final : public juce::LookAndFeel_V4
+{
+public:
+    explicit IllnessKnobLookAndFeel(juce::Image image) : knobImage(std::move(image)) {}
+    void drawRotarySlider(juce::Graphics&, int x, int y, int width, int height,
+                          float sliderPosProportional, float rotaryStartAngle,
+                          float rotaryEndAngle, juce::Slider&) override;
+
+private:
+    juce::Image knobImage;
+};
+
 class IllnessAudioProcessorEditor final : public juce::AudioProcessorEditor, private juce::Timer
 {
 public:
@@ -33,6 +45,8 @@ private:
     void updatePageVisibility();
 
     IllnessAudioProcessor& audioProcessor;
+    juce::Image chassisImage;
+    IllnessKnobLookAndFeel knobLookAndFeel;
     std::vector<std::unique_ptr<Control>> controls;
     std::vector<std::unique_ptr<juce::TextButton>> pageButtons;
     juce::StringArray pageNames { "FLESH", "FILTER", "MOD", "LFO", "ENV", "AFTERMATH", "FINAL DECAY", "MATRIX" };
