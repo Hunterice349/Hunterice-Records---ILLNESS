@@ -62,7 +62,7 @@ jobs:
 
       - name: Validate Windows VST3 with pluginval
         if: runner.os == 'Windows'
-        uses: Tracktion/pluginval/validate@v2
+        uses: Tracktion/pluginval/validate@v2.0.0-beta3
         with:
           plugins: build/ILLNESS_artefacts/Release/VST3/ILLNESS.vst3
           strictness-level: 5
