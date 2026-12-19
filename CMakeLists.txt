@@ -32,6 +32,12 @@ juce_add_plugin(ILLNESS
 # JuceHeader.h is generated explicitly for projects using the JUCE amalgamated header.
 juce_generate_juce_header(ILLNESS)
 
+# Embed the user-supplied chassis and knob PNGs into the plugin binary.
+juce_add_binary_data(ILLNESS_ASSETS SOURCES
+    Assets/Interface/Корпус.png
+    Assets/Knobs/Крутилка.png
+)
+
 target_sources(ILLNESS PRIVATE
     Source/PluginProcessor.cpp
     Source/PluginEditor.cpp
@@ -44,6 +50,7 @@ target_compile_definitions(ILLNESS PUBLIC
 target_link_libraries(ILLNESS PRIVATE
     juce::juce_audio_utils
     juce::juce_dsp
+    ILLNESS_ASSETS
     PUBLIC
     juce::juce_recommended_config_flags
     juce::juce_recommended_lto_flags
