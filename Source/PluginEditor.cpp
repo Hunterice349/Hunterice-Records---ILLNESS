@@ -16,6 +16,65 @@ namespace
         return fallback;
     }
 
+    juce::String parameterHelp(const juce::String& id)
+    {
+        // Short, musician-facing explanations. These are UI-only and do not
+        // alter parameter IDs, DSP ranges, automation, or saved project state.
+        if (id == "illness_level") return "Main output level of the primary oscillator.";
+        if (id == "unison_voices") return "Number of layered oscillator voices. More voices create a thicker sound.";
+        if (id == "unison_detune") return "Detunes the unison voices for width and movement.";
+        if (id == "waveform") return "Selects the primary oscillator waveform: sine, saw, square, or triangle.";
+        if (id == "waveform2") return "Selects the waveform used by the second oscillator.";
+        if (id == "osc2_level") return "Level of the second oscillator.";
+        if (id == "osc_balance") return "Balances the oscillator contribution.";
+        if (id == "wave_shaping") return "Bends the oscillator waveform toward a more aggressive shape.";
+        if (id == "fm_amount") return "Adds frequency modulation to the oscillator for metallic and complex tones.";
+        if (id == "sub_level") return "Adds low-frequency sub-oscillator weight.";
+        if (id == "noise_level") return "Adds noise for breath, grit, and texture.";
+        if (id == "analog_drift") return "Adds subtle pitch instability for a less static, more organic tone.";
+        if (id == "filter_type") return "Choose which frequencies the filter keeps or removes.";
+        if (id == "filter_cutoff") return "Sets the filter frequency. Move it down to darken the sound.";
+        if (id == "filter_resonance") return "Emphasizes frequencies around the filter cutoff.";
+        if (id == "filter_drive") return "Adds saturation in the filter stage.";
+        if (id == "filter_env_depth") return "How strongly the filter envelope moves the cutoff.";
+        if (id == "filter_fm_amount") return "Amount of frequency modulation applied to the filter.";
+        if (id == "filter_fm_rate") return "Speed of the filter frequency modulation.";
+        if (id == "filter_mode_blend") return "Blends the available filter responses.";
+        if (id == "filter_self_osc") return "Raises resonance toward self-oscillation.";
+        if (id == "ring_mod_amount") return "Ring-modulation mix. Creates bell-like, dissonant sidebands.";
+        if (id == "ring_mod_frequency") return "Frequency of the ring-modulator oscillator.";
+        if (id == "wavefold_amount") return "Folds the waveform to create dense, bright harmonics.";
+        if (id == "dissociation_fm") return "Adds a separate FM layer for unstable, complex tones.";
+        if (id == "random_pitch_amount") return "Adds controlled random pitch movement.";
+        if (id == "nonlinear_drive") return "Pushes the signal into nonlinear distortion.";
+        if (id.startsWith("lfo") && id.endsWith("_rate")) return "Sets the modulation speed. Sync can follow musical divisions.";
+        if (id.startsWith("lfo") && id.endsWith("_amount")) return "Sets how strongly this LFO modulates its assigned destinations.";
+        if (id.startsWith("lfo") && id.endsWith("_randomness")) return "Adds irregular variation to the LFO shape.";
+        if (id.startsWith("lfo") && id.endsWith("_waveform")) return "Chooses the repeating modulation shape.";
+        if (id.startsWith("lfo") && id.endsWith("_shape")) return "Changes the contour of the LFO waveform.";
+        if (id.startsWith("lfo") && id.endsWith("_delay")) return "Wait time before the LFO begins after triggering.";
+        if (id.startsWith("lfo") && id.endsWith("_sync")) return "Free runs independently; note divisions set tempo-related speed.";
+        if (id.startsWith("lfo") && id.endsWith("_phase")) return "Sets the starting phase of the LFO cycle.";
+        if (id.startsWith("matrix") && id.endsWith("_source")) return "Choose what generates the modulation signal for this route.";
+        if (id.startsWith("matrix") && id.endsWith("_destination")) return "Choose the parameter controlled by this modulation route.";
+        if (id.startsWith("matrix") && id.endsWith("_depth")) return "Bipolar modulation amount: negative and positive values move in opposite directions.";
+        if (id.startsWith("amp_")) return "Amplifier envelope: Attack is fade-in, Decay falls to Sustain, Release fades after note-off.";
+        if (id.startsWith("filter_") && (id.endsWith("_attack") || id.endsWith("_decay")
+            || id.endsWith("_sustain") || id.endsWith("_release")))
+            return "Filter envelope timing and level. It shapes how the filter changes over each note.";
+        if (id.startsWith("reverb_")) return "Reverb controls the size, decay, tone, pre-delay, and amount of the space effect.";
+        if (id.startsWith("delay_")) return "Delay controls echo time, feedback, stereo width, tone, and wet level.";
+        if (id.startsWith("distortion_")) return "Distortion controls the clipping character, drive, tone, compression, and mix.";
+        if (id.startsWith("chorus_")) return "Chorus adds layered, moving voices for width and thickness.";
+        if (id.startsWith("compressor_")) return "Compressor controls dynamic range, response speed, and output compensation.";
+        if (id == "final_fx_wet") return "Overall amount of the processed effects signal.";
+        if (id == "final_saturation") return "Adds harmonic density to the final output.";
+        if (id == "final_soft_clip") return "Softens peaks to reduce harsh clipping.";
+        if (id == "master_output") return "Final instrument output level.";
+        if (id == "master_limiter") return "Turns the final peak limiter on or off.";
+        return "Adjusts this sound-shaping parameter. The numeric field can be edited directly.";
+    }
+
     void drawPreviewFrame(juce::Graphics& g, juce::Rectangle<float> area, const juce::String& heading)
     {
         g.setColour(juce::Colour(0xff171216));
@@ -531,9 +590,20 @@ IllnessAudioProcessorEditor::IllnessAudioProcessorEditor(IllnessAudioProcessor& 
     addSlider("FINAL DECAY", "master_output", "DEVOUR");
     addSlider("FINAL DECAY", "master_limiter", "DEATH");
 
+        const juce::StringArray pageTips {
+            "Oscillators, unison, waveform, sub, noise, and pitch character.",
+            "Filter type, cutoff, resonance, drive, and filter modulation.",
+            "Experimental tone destruction: ring modulation, wavefold, FM, and random pitch.",
+            "Two independent low-frequency modulation generators.",
+            "Amplitude and filter envelopes: how each note evolves over time.",
+            "Reverb, delay, distortion, chorus, and compression.",
+            "Final effects blend, saturation, soft clipping, output, and limiter.",
+            "Connect modulation sources to destinations with bipolar depth."
+        };
     for (int i = 0; i < pageNames.size(); ++i)
     {
         auto button = std::make_unique<juce::TextButton>(pageNames[i]);
+        button->setTooltip(pageTips[i]);
         button->setClickingTogglesState(true);
         button->setRadioGroupId(9001);
         button->setColour(juce::TextButton::buttonColourId, panelColour);
@@ -559,6 +629,8 @@ void IllnessAudioProcessorEditor::addSlider(const juce::String& page, const juce
     control->label.setJustificationType(juce::Justification::centred);
     control->label.setColour(juce::Label::textColourId, textColour);
     control->label.setFont(juce::Font(juce::FontOptions(13.0f, juce::Font::bold)));
+    control->label.setTooltip(parameterHelp(id));
+    control->slider.setTooltip(parameterHelp(id));
     control->slider.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
     // A bounded 270-degree sweep: left stop is minimum, right stop is maximum.
     // The control remains continuous; there are no detents or quantized steps.
@@ -699,6 +771,8 @@ void IllnessAudioProcessorEditor::addChoice(const juce::String& page, const juce
     control->label.setJustificationType(juce::Justification::centred);
     control->label.setColour(juce::Label::textColourId, textColour);
     control->label.setFont(juce::Font(juce::FontOptions(13.0f, juce::Font::bold)));
+    control->label.setTooltip(parameterHelp(id));
+    control->combo.setTooltip(parameterHelp(id));
     for (int i = 0; i < choices.size(); ++i)
         control->combo.addItem(choices[i], i + 1);
     control->combo.setColour(juce::ComboBox::backgroundColourId, panelColour);
