@@ -24,6 +24,6 @@ for marker in (
 
 # Additive spectra are explicitly bounded below Nyquist.
 assert "std::floor(0.45f / increment)" in processor
-assert "organWeights { 0.24f, 1.0f, 0.16f, 0.72f, 0.10f, 0.48f }" in processor, \\
+assert "organWeights { 0.24f, 1.0f, 0.16f, 0.72f, 0.10f, 0.48f }" in processor, \
     "Organ spectrum should emphasize even harmonics for a hollow pipe-like character."
 print("Sound design expansion audit passed.")
