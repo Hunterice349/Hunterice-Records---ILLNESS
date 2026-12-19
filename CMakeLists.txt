@@ -13,12 +13,19 @@ FetchContent_Declare(JUCE
 )
 FetchContent_MakeAvailable(JUCE)
 
+if(APPLE)
+    # AU is supported only by Apple hosts; VST3 remains available on macOS.
+    set(ILLNESS_PLUGIN_FORMATS VST3 AU Standalone)
+else()
+    set(ILLNESS_PLUGIN_FORMATS VST3 Standalone)
+endif()
+
 juce_add_plugin(ILLNESS
     COMPANY_NAME "Hunterice"
     BUNDLE_ID "com.hunterice.illness"
     PLUGIN_MANUFACTURER_CODE Hntr
     PLUGIN_CODE Illn
-    FORMATS VST3 Standalone
+    FORMATS ${ILLNESS_PLUGIN_FORMATS}
     PRODUCT_NAME "ILLNESS"
     DESCRIPTION "Bio-horror synthesizer"
     IS_SYNTH TRUE
